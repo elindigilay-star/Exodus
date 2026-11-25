@@ -1,0 +1,263 @@
+{% extends 'base.html' %}
+
+{% block title %}Terceros{% endblock %}
+{% block header_title %}Terceros{% endblock %}
+
+{% block content %}
+<div class="card">
+    <p>Administra clientes, proveedores y demás contrapartes de los comprobantes. Los terceros desactivados conservan su historial contable.</p>
+
+    <details class="panel-desplegable" open>
+        <summary><strong id="titulo-formulario">Nuevo tercero</strong></summary>
+        <form id="form-tercero" style="margin-top: 16px;">
+            <input type="hidden" id="ter-id">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="ter-tipo">Tipo de documento</label>
+                    <select id="ter-tipo" required>
+                        <option value="CC">CC — Cédula de ciudadanía</option>
+                        <option value="NIT">NIT — Número de identificación tributaria</option>
+                        <option value="CE">CE — Cédula de extranjería</option>
+                        <option value="TI">TI — Tarjeta de identidad</option>
+                        <option value="PA">PA — Pasaporte</option>
+                        <option value="RC">RC — Registro civil</option>
+                        <option value="NU">NU — Número único de identificación</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="ter-numero">Número de documento</label>
+                    <input type="text" id="ter-numero" maxlength="30" required placeholder="Ej.: 900123456">
+                </div>
+                <div class="form-group">
+                    <label for="ter-nombre">Nombre o razón social</label>
+                    <input type="text" id="ter-nombre" maxlength="180" required placeholder="Ej.: Distribuidora del Carmen S.A.S.">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="ter-direccion">Dirección</label>
+                    <input type="text" id="ter-direccion" maxlength="200">
+                </div>
+                <div class="form-group">
+                    <label for="ter-ciudad">Ciudad</label>
+                    <input type="text" id="ter-ciudad" maxlength="80">
+                </div>
+                <div class="form-group">
+                    <label for="ter-email">Correo electrónico</label>
+                    <input type="email" id="ter-email" maxlength="120">
+                </div>
+                <div class="form-group">
+                    <label for="ter-telefono">Teléfono</label>
+                    <input type="text" id="ter-telefono" maxlength="30">
+                </div>
+            </div>
+            <div class="form-row" style="align-items:center; gap:12px;">
+                <button type="submit" class="btn btn-primary" id="btn-guardar-tercero">Guardar tercero</button>
+                <button type="button" class="btn btn-secondary" onclick="limpiarFormulario()">Nuevo</button>
+                <span id="msg-tercero" class="mensaje-inline"></span>
+            </div>
+        </form>
+    </details>
+
+    <hr>
+
+    <h3>Terceros registrados</h3>
+    <form class="filtro-periodo" id="filtro-terceros">
+        <label for="ter-buscar">Buscar:</label>
+        <input type="text" id="ter-buscar" placeholder="Nombre o documento">
+        <label for="ter-estado">Estado:</label>
+        <select id="ter-estado">
+            <option value="">Todos</option>
+            <option value="1">Activos</option>
+            <option value="0">Inactivos</option>
+        </select>
+        <button type="submit" class="btn btn-primary">Filtrar</button>
+    </form>
+
+    <table id="tabla-terceros">
+        <thead>
+            <tr>
+                <th>Tipo</th>
+                <th>Número</th>
+                <th>Nombre</th>
+                <th>Ciudad</th>
+                <th>Teléfono</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td colspan="7" style="text-align:center;">Cargando…</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<style>
+    .panel-desplegable summary { cursor: pointer; padding: 8px 0; }
+    .mensaje-inline { font-size: 14px; }
+    .mensaje-inline.ok { color: #14532D; }
+    .mensaje-inline.error { color: #7A1A12; }
+    .estado-inactivo { color: #B42318; font-weight: 600; }
+</style>
+
+<script>
+const API_CONT = '/api/contabilidad';
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]));
+let tercerosActuales = [];
+
+function limpiarFormulario() {
+    document.getElementById('form-tercero').reset();
+    document.getElementById('ter-id').value = '';
+    document.getElementById('titulo-formulario').textContent = 'Nuevo tercero';
+    document.getElementById('btn-guardar-tercero').textContent = 'Guardar tercero';
+    const msg = document.getElementById('msg-tercero');
+    msg.textContent = '';
+    msg.className = 'mensaje-inline';
+}
+
+function editarTercero(id) {
+    const t = tercerosActuales.find((item) => item.id_tercero === id);
+    if (!t) return;
+    document.getElementById('ter-id').value = t.id_tercero;
+    document.getElementById('ter-tipo').value = t.tipo_documento;
+    document.getElementById('ter-numero').value = t.numero_documento;
+    document.getElementById('ter-nombre').value = t.nombre;
+    document.getElementById('ter-direccion').value = t.direccion || '';
+    document.getElementById('ter-ciudad').value = t.ciudad || '';
+    document.getElementById('ter-email').value = t.email || '';
+    document.getElementById('ter-telefono').value = t.telefono || '';
+    document.getElementById('titulo-formulario').textContent = `Editar tercero: ${t.nombre}`;
+    document.getElementById('btn-guardar-tercero').textContent = 'Actualizar tercero';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function datosFormulario(activo) {
+    const datos = {
+        tipo_documento: document.getElementById('ter-tipo').value,
+        numero_documento: document.getElementById('ter-numero').value.trim(),
+        nombre: document.getElementById('ter-nombre').value.trim(),
+        direccion: document.getElementById('ter-direccion').value.trim(),
+        ciudad: document.getElementById('ter-ciudad').value.trim(),
+        email: document.getElementById('ter-email').value.trim(),
+        telefono: document.getElementById('ter-telefono').value.trim(),
+    };
+    if (activo !== undefined) datos.activo = activo;
+    return datos;
+}
+
+async function cargarTerceros() {
+    const qs = new URLSearchParams();
+    const buscar = document.getElementById('ter-buscar').value.trim();
+    const estado = document.getElementById('ter-estado').value;
+    if (buscar) qs.set('q', buscar);
+    if (estado === '1') qs.set('solo_activos', '1');
+    if (estado === '0') qs.set('solo_inactivos', '1');
+
+    const tbody = document.querySelector('#tabla-terceros tbody');
+    try {
+        const respuesta = await fetch(`${API_CONT}/terceros?${qs}`);
+        const datos = await respuesta.json();
+        if (!respuesta.ok) throw new Error(datos.mensaje || 'No se pudieron cargar los terceros.');
+        tercerosActuales = datos.data || [];
+        if (!tercerosActuales.length) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">No hay terceros para este filtro.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = tercerosActuales.map((t) => `
+            <tr>
+                <td>${esc(t.tipo_documento)}</td>
+                <td>${esc(t.numero_documento)}</td>
+                <td>${esc(t.nombre)}</td>
+                <td>${esc(t.ciudad || '')}</td>
+                <td>${esc(t.telefono || '')}</td>
+                <td class="${t.activo ? '' : 'estado-inactivo'}">${t.activo ? 'Activo' : 'Inactivo'}</td>
+                <td>
+                    <button class="btn btn-small btn-secondary" onclick="editarTercero(${t.id_tercero})">Editar</button>
+                    ${t.activo
+                        ? `<button class="btn btn-small btn-danger" onclick="desactivarTercero(${t.id_tercero})">Desactivar</button>`
+                        : `<button class="btn btn-small btn-primary" onclick="reactivarTercero(${t.id_tercero})">Reactivar</button>`}
+                </td>
+            </tr>
+        `).join('');
+    } catch (error) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#B42318;">${esc(error.message)}</td></tr>`;
+    }
+}
+
+document.getElementById('form-tercero').addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const msg = document.getElementById('msg-tercero');
+    msg.textContent = 'Guardando…';
+    msg.className = 'mensaje-inline';
+    const id = document.getElementById('ter-id').value;
+    const url = id ? `${API_CONT}/terceros/${id}` : `${API_CONT}/terceros`;
+    try {
+        const respuesta = await fetch(url, {
+            method: id ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(datosFormulario()),
+        });
+        const datos = await respuesta.json();
+        if (!respuesta.ok) throw new Error(datos.mensaje || 'No se pudo guardar el tercero.');
+        msg.textContent = datos.mensaje || 'Tercero guardado.';
+        msg.className = 'mensaje-inline ok';
+        limpiarFormulario();
+        msg.textContent = datos.mensaje || 'Tercero guardado.';
+        msg.className = 'mensaje-inline ok';
+        cargarTerceros();
+    } catch (error) {
+        msg.textContent = error.message;
+        msg.className = 'mensaje-inline error';
+    }
+});
+
+async function desactivarTercero(id) {
+    const t = tercerosActuales.find((item) => item.id_tercero === id);
+    if (!confirm(`¿Desactivar a ${t ? t.nombre : 'este tercero'}? No se borrarán sus comprobantes.`)) return;
+    try {
+        const respuesta = await fetch(`${API_CONT}/terceros/${id}`, { method: 'DELETE' });
+        const datos = await respuesta.json();
+        if (!respuesta.ok) throw new Error(datos.mensaje || 'No se pudo desactivar.');
+        cargarTerceros();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function reactivarTercero(id) {
+    const t = tercerosActuales.find((item) => item.id_tercero === id);
+    if (!t) return;
+    const datos = {
+        tipo_documento: t.tipo_documento,
+        numero_documento: t.numero_documento,
+        nombre: t.nombre,
+        direccion: t.direccion || '',
+        ciudad: t.ciudad || '',
+        email: t.email || '',
+        telefono: t.telefono || '',
+        activo: true,
+    };
+    try {
+        const respuesta = await fetch(`${API_CONT}/terceros/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(datos),
+        });
+        const resultado = await respuesta.json();
+        if (!respuesta.ok) throw new Error(resultado.mensaje || 'No se pudo reactivar.');
+        cargarTerceros();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+document.getElementById('filtro-terceros').addEventListener('submit', (evento) => {
+    evento.preventDefault();
+    cargarTerceros();
+});
+
+document.addEventListener('DOMContentLoaded', cargarTerceros);
+</script>
+{% endblock %}

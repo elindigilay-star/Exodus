@@ -52,6 +52,19 @@ def _fecha(valor):
         raise ValueError("La fecha debe tener el formato AAAA-MM-DD.") from error
 
 
+def _id_opcional(valor, nombre="El identificador"):
+    """Normaliza un id opcional que puede venir como texto del formulario."""
+    if valor is None or valor == "" or valor == 0 or valor == "0":
+        return None
+    try:
+        identificador = int(valor)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{nombre} no es válido.") from error
+    if identificador <= 0:
+        return None
+    return identificador
+
+
 def _serializar(fila):
     """Convierte Decimal/date/datetime a tipos que Flask pueda devolver."""
     salida = {}
@@ -235,6 +248,20 @@ def crear_comprobante(tipo, fecha, descripcion, lineas, id_usuario=None,
     if not isinstance(lineas, list) or len(lineas) < 2:
         raise ValueError("Un comprobante necesita al menos dos líneas.")
 
+    id_tercero = _id_opcional(id_tercero, "El tercero")
+    terceros_validados = set()
+
+    def validar_tercero(cursor, identificador):
+        if identificador is None or identificador in terceros_validados:
+            return
+        cursor.execute(
+            "SELECT 1 FROM terceros WHERE id_tercero = %s AND activo = 1",
+            (identificador,),
+        )
+        if not cursor.fetchone():
+            raise ValueError("El tercero seleccionado no existe o está inactivo.")
+        terceros_validados.add(identificador)
+
     propia = conexion is None
     conexion = conexion or obtener_conexion()
     try:
@@ -253,7 +280,10 @@ def crear_comprobante(tipo, fecha, descripcion, lineas, id_usuario=None,
                 if debito > 0 and credito > 0:
                     raise ValueError("Una línea no puede tener débito y crédito al mismo tiempo.")
                 cuenta = _resolver_cuenta(cursor, linea)
-                tercero = linea.get("id_tercero") or id_tercero
+                tercero = _id_opcional(
+                    linea.get("id_tercero") or id_tercero, "El tercero"
+                )
+                validar_tercero(cursor, tercero)
                 preparadas.append({
                     "id_cuenta": cuenta["id_cuenta"],
                     "id_tercero": tercero,
@@ -441,6 +471,7 @@ def libro_mayor(cuenta_codigo, fecha_inicio=None, fecha_fin=None, id_tercero=Non
     cuenta_codigo = str(cuenta_codigo or "").strip()
     if not cuenta_codigo:
         raise ValueError("Selecciona una cuenta contable.")
+    id_tercero = _id_opcional(id_tercero, "El tercero")
 
     conexion = obtener_conexion()
     try:

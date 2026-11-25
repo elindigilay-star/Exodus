@@ -120,6 +120,7 @@ Desarrollar una **aplicación web** que permita a las PYMES gestionar de manera 
 | RF-21 | Gestionar plan único de cuentas | Consulta, busca y crea cuentas del PUC con su naturaleza y nivel | OB-05, OB-15 |
 | RF-22 | Registrar comprobantes contables | Registra partidas dobles balanceadas, las consulta y las anula | OB-14, OB-15 |
 | RF-23 | Consultar libro mayor y balance de prueba | Genera movimientos por cuenta, saldos corridos y verificación de la partida doble | OB-14, OB-15 |
+| RF-27 | Gestionar terceros | Crea, edita, desactiva y reactiva clientes y proveedores vinculados a comprobantes | OB-14, OB-15 |
 | **Módulo de Configuración** | | | |
 | RF-15 | Gestionar etiquetas | Permite crear, editar y eliminar etiquetas | OB-04, OB-05 |
 | RF-16 | Ajustar parámetros | Permite modificar valores legales y contables a través de etiquetas. | OB-04, OB-06 |
@@ -1250,6 +1251,43 @@ Los requisitos asociados fueron redefinidos como requisitos de información (RI)
 | **Urgencia** | Inmediata |
 | **Comentarios** | Los cambios no deben alterar periodos ya liquidados o contabilizados. |
 
+#### RF-27 — Gestionar Terceros
+
+| Campo | Valor |
+| --- | --- |
+| **Versión** | Versión 1.0 |
+| **Autores** | Jesús Daniel Pérez Berrocal |
+| **Objetivos asociados** | OB-14 Consolidar información contable; OB-15 Generar reportes financieros |
+| **Requisitos asociados** | RF-22 Registrar comprobantes contables; RF-23 Consultar libro mayor y balance de prueba; RNF-17 Trazabilidad contable |
+| **Descripción** | El sistema permitirá crear, consultar, editar y dar de baja lógica a los terceros (clientes, proveedores y otras contrapartes), y vincularlos a los comprobantes y al libro auxiliar. |
+| **Precondición** | El usuario debe tener rol Administrador o Contador. |
+
+**Secuencia normal**
+
+| Paso | Acción |
+| --- | --- |
+| 1 | El usuario accede a "Terceros". |
+| 2 | El sistema muestra los terceros registrados con su documento, nombre y estado. |
+| 3 | El usuario diligencia el tipo y número de documento, nombre y datos de contacto. |
+| 4 | El sistema valida los campos y la unicidad del documento, y guarda el tercero. |
+| 5 | El usuario puede editar un tercero, desactivarlo o reactivarlo. |
+| 6 | El tercero activo queda disponible al crear comprobantes y como filtro del libro mayor. |
+
+**Excepción**
+
+| Paso | Acción |
+| --- | --- |
+| 4 | Si faltan datos obligatorios o el tipo de documento no es válido, el sistema muestra error. |
+| 4 | Si ya existe otro tercero con el mismo tipo y número de documento, el sistema rechaza el registro. |
+| 5 | Si el tercero no existe, el sistema muestra "Tercero no encontrado". |
+
+| Campo | Valor |
+| --- | --- |
+| **Postcondición** | El tercero queda disponible para la trazabilidad de los comprobantes. |
+| **Importancia** | Media |
+| **Urgencia** | Inmediata |
+| **Comentarios** | La baja es lógica: desactivar un tercero no elimina los comprobantes ni el historial asociado. |
+
 ---
 
 ## 8. Diagramas UML
@@ -1411,6 +1449,14 @@ Los requisitos asociados fueron redefinidos como requisitos de información (RI)
 - Diagrama de Secuencia 23
 - Diagrama de Componentes 17
 - Diagrama de Entidad/Relación 17
+
+#### 8.3.9 Requisito Funcional – 27 (Gestionar Terceros)
+- Diagrama de Actividades 27
+- Diagrama de Estados 27
+- Diagrama de Casos de Uso 27
+- Diagrama de Secuencia 27
+- Diagrama de Componentes 18
+- Diagrama de Entidad/Relación 18
 
 ### 8.4 Módulo de Configuración
 

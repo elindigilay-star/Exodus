@@ -14,6 +14,10 @@
         <input type="date" id="mayor-desde">
         <label for="mayor-hasta">Hasta:</label>
         <input type="date" id="mayor-hasta">
+        <label for="mayor-tercero">Tercero:</label>
+        <select id="mayor-tercero">
+            <option value="">Todos</option>
+        </select>
         <button type="submit" class="btn btn-primary">Consultar</button>
     </form>
 
@@ -25,6 +29,7 @@
                 <th>Fecha</th>
                 <th>Comprobante</th>
                 <th>Cuenta</th>
+                <th>Tercero</th>
                 <th>Detalle</th>
                 <th style="text-align:right;">Débito</th>
                 <th style="text-align:right;">Crédito</th>
@@ -32,7 +37,7 @@
             </tr>
         </thead>
         <tbody>
-            <tr><td colspan="7" style="text-align:center;">Selecciona una cuenta para consultar.</td></tr>
+            <tr><td colspan="8" style="text-align:center;">Selecciona una cuenta para consultar.</td></tr>
         </tbody>
     </table>
 </div>
@@ -55,6 +60,17 @@ async function cargarCuentas() {
     }
 }
 
+async function cargarTerceros() {
+    const respuesta = await fetch(`${API_CONT}/terceros?solo_activos=1`);
+    const datos = await respuesta.json();
+    if (respuesta.ok && datos.estado === 'exito') {
+        document.getElementById('mayor-tercero').innerHTML = `
+            <option value="">Todos</option>
+            ${(datos.data || []).map((t) => `<option value="${t.id_tercero}">${esc(t.nombre)}</option>`).join('')}
+        `;
+    }
+}
+
 document.getElementById('form-mayor').addEventListener('submit', async (evento) => {
     evento.preventDefault();
     const qs = new URLSearchParams({ cuenta: document.getElementById('mayor-cuenta').value.trim() });
@@ -62,10 +78,12 @@ document.getElementById('form-mayor').addEventListener('submit', async (evento) 
     const hasta = document.getElementById('mayor-hasta').value;
     if (desde) qs.set('fecha_inicio', desde);
     if (hasta) qs.set('fecha_fin', hasta);
+    const idTercero = document.getElementById('mayor-tercero').value;
+    if (idTercero) qs.set('id_tercero', idTercero);
 
     const tbody = document.querySelector('#tabla-mayor tbody');
     const resumen = document.getElementById('resumen-mayor');
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Cargando…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">Cargando…</td></tr>';
 
     try {
         const respuesta = await fetch(`${API_CONT}/libro-mayor?${qs}`);
@@ -79,7 +97,7 @@ document.getElementById('form-mayor').addEventListener('submit', async (evento) 
             <div><span>Saldo final</span><strong>${dinero(d.saldo_final)}</strong></div>
         `;
         if (!d.movimientos.length) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">La cuenta no tiene movimientos en el período.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">La cuenta no tiene movimientos en el período.</td></tr>';
             return;
         }
         tbody.innerHTML = d.movimientos.map((m) => `
@@ -87,6 +105,7 @@ document.getElementById('form-mayor').addEventListener('submit', async (evento) 
                 <td>${esc(m.fecha)}</td>
                 <td>${esc(m.numero)}</td>
                 <td>${esc(m.codigo)}</td>
+                <td>${esc(m.tercero || '—')}</td>
                 <td>${esc(m.descripcion || m.comprobante || '')}</td>
                 <td style="text-align:right;">${dinero(m.debito)}</td>
                 <td style="text-align:right;">${dinero(m.credito)}</td>
@@ -94,10 +113,13 @@ document.getElementById('form-mayor').addEventListener('submit', async (evento) 
             </tr>
         `).join('');
     } catch (error) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#B42318;">${esc(error.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#B42318;">${esc(error.message)}</td></tr>`;
     }
 });
 
-document.addEventListener('DOMContentLoaded', cargarCuentas);
+document.addEventListener('DOMContentLoaded', () => {
+    cargarCuentas();
+    cargarTerceros();
+});
 </script>
 {% endblock %}

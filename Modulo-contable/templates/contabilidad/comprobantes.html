@@ -22,6 +22,12 @@
                     </select>
                 </div>
                 <div class="form-group">
+                    <label for="comp-tercero">Tercero (opcional)</label>
+                    <select id="comp-tercero" name="id_tercero">
+                        <option value="">Sin tercero</option>
+                    </select>
+                </div>
+                <div class="form-group">
                     <label for="comp-fecha">Fecha</label>
                     <input type="date" id="comp-fecha" name="fecha" required>
                 </div>
@@ -89,6 +95,7 @@
                 <th>Fecha</th>
                 <th>Tipo</th>
                 <th>Descripción</th>
+                <th>Tercero</th>
                 <th style="text-align:right;">Débito</th>
                 <th style="text-align:right;">Crédito</th>
                 <th>Estado</th>
@@ -96,7 +103,7 @@
             </tr>
         </thead>
         <tbody>
-            <tr><td colspan="8" style="text-align:center;">Cargando…</td></tr>
+            <tr><td colspan="9" style="text-align:center;">Cargando…</td></tr>
         </tbody>
     </table>
 </div>
@@ -154,6 +161,18 @@ async function llenarDatalist() {
     document.getElementById('lista-cuentas-puc').innerHTML = cuentas
         .map((c) => `<option value="${esc(c.codigo)}">${esc(c.codigo)} - ${esc(c.nombre)}</option>`)
         .join('');
+}
+
+async function llenarSelectorTerceros() {
+    const respuesta = await fetch(`${API_CONT}/terceros?solo_activos=1`);
+    const datos = await respuesta.json();
+    if (!respuesta.ok || datos.estado !== 'exito') return;
+    document.getElementById('comp-tercero').innerHTML = `
+        <option value="">Sin tercero</option>
+        ${(datos.data || []).map((t) => `
+            <option value="${t.id_tercero}">${esc(t.nombre)} · ${esc(t.tipo_documento)} ${esc(t.numero_documento)}</option>
+        `).join('')}
+    `;
 }
 
 function agregarLinea(codigo = '', descripcion = '', debito = '', credito = '') {
@@ -218,6 +237,7 @@ document.getElementById('form-comprobante').addEventListener('submit', async (ev
         fecha: document.getElementById('comp-fecha').value,
         descripcion: document.getElementById('comp-descripcion').value.trim(),
         numero: document.getElementById('comp-numero').value.trim() || null,
+        id_tercero: document.getElementById('comp-tercero').value || null,
         lineas,
     };
 
@@ -258,7 +278,7 @@ async function cargarComprobantes() {
         if (!respuesta.ok) throw new Error(datos.mensaje || 'Error al cargar.');
         const comprobantes = datos.data || [];
         if (!comprobantes.length) {
-            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">No hay comprobantes en este período.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;">No hay comprobantes en este período.</td></tr>';
             return;
         }
         tbody.innerHTML = comprobantes.map((c) => `
@@ -267,6 +287,7 @@ async function cargarComprobantes() {
                 <td>${esc(c.fecha)}</td>
                 <td>${esc(c.tipo)}</td>
                 <td>${esc(c.descripcion)}</td>
+                <td>${esc(c.tercero || '—')}</td>
                 <td style="text-align:right;">${dinero(c.total_debito)}</td>
                 <td style="text-align:right;">${dinero(c.total_credito)}</td>
                 <td class="${c.estado === 'ANULADO' ? 'estado-anulado' : ''}">${esc(c.estado)}</td>
@@ -277,7 +298,7 @@ async function cargarComprobantes() {
             </tr>
         `).join('');
     } catch (error) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#B42318;">${esc(error.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#B42318;">${esc(error.message)}</td></tr>`;
     }
 }
 
@@ -294,6 +315,7 @@ async function verDetalle(id) {
         document.getElementById('modal-titulo').textContent = `${c.numero} · ${c.fecha}`;
         contenido.innerHTML = `
             <p><strong>Tipo:</strong> ${esc(c.tipo)} · <strong>Estado:</strong> ${esc(c.estado)}<br>
+            <strong>Tercero:</strong> ${esc(c.tercero || '—')}<br>
             <strong>Descripción:</strong> ${esc(c.descripcion)}</p>
             <table>
                 <thead><tr><th>Cuenta</th><th>Detalle</th><th style="text-align:right;">Débito</th><th style="text-align:right;">Crédito</th></tr></thead>
@@ -349,6 +371,7 @@ document.getElementById('filtro-comprobantes').addEventListener('submit', (event
 document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('comp-fecha').value = new Date().toISOString().slice(0, 10);
     llenarDatalist();
+    llenarSelectorTerceros();
     agregarLinea();
     agregarLinea();
     cargarComprobantes();

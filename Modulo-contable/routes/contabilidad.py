@@ -19,6 +19,10 @@ from services.comprobante_service import (
     buscar_cuentas, crear_cuenta, crear_comprobante, listar_comprobantes,
     obtener_comprobante, anular_comprobante, libro_mayor, balance_prueba
 )
+from services.tercero_service import (
+    listar_terceros, obtener_tercero, crear_tercero, actualizar_tercero,
+    desactivar_tercero, activar_tercero
+)
 from routes.auth import api_requerir_roles, requerir_roles
 
 contabilidad_bp = Blueprint('contabilidad', __name__)
@@ -345,6 +349,83 @@ def api_crear_cuenta():
         return _error_contable(error)
 
 
+@contabilidad_bp.route('/terceros', methods=['GET'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_listar_terceros():
+    """Lista terceros para el selector de comprobantes y el libro auxiliar."""
+    try:
+        solo_activos = request.args.get('solo_activos', '0') != '0'
+        terceros = listar_terceros(
+            q=request.args.get('q'),
+            solo_activos=solo_activos,
+            solo_inactivos=request.args.get('solo_inactivos', '0') != '0',
+            limite=request.args.get('limite'),
+        )
+        return jsonify({"estado": "exito", "data": terceros}), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
+
+
+@contabilidad_bp.route('/terceros', methods=['POST'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_crear_tercero():
+    """Crea un cliente, proveedor u otro tercero."""
+    try:
+        id_tercero = crear_tercero(request.get_json() or {})
+        return jsonify({
+            "estado": "exito",
+            "data": {"id_tercero": id_tercero},
+            "mensaje": "Tercero creado correctamente.",
+        }), 201
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
+
+
+@contabilidad_bp.route('/terceros/<int:id_tercero>', methods=['GET'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_obtener_tercero(id_tercero):
+    try:
+        tercero = obtener_tercero(id_tercero)
+        if not tercero:
+            return jsonify({"estado": "error", "mensaje": "Tercero no encontrado."}), 404
+        return jsonify({"estado": "exito", "data": tercero}), 200
+    except pymysql.MySQLError as error:
+        return _error_contable(error)
+
+
+@contabilidad_bp.route('/terceros/<int:id_tercero>', methods=['PUT'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_editar_tercero(id_tercero):
+    """Edita un tercero; ``activo: true`` también lo reactiva."""
+    try:
+        afectados = actualizar_tercero(id_tercero, request.get_json() or {})
+        if not afectados:
+            return jsonify({"estado": "error", "mensaje": "Tercero no encontrado."}), 404
+        return jsonify({
+            "estado": "exito",
+            "data": obtener_tercero(id_tercero),
+            "mensaje": "Tercero actualizado correctamente.",
+        }), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
+
+
+@contabilidad_bp.route('/terceros/<int:id_tercero>', methods=['DELETE'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_desactivar_tercero(id_tercero):
+    """Da de baja un tercero sin borrar sus comprobantes históricos."""
+    try:
+        if not obtener_tercero(id_tercero):
+            return jsonify({"estado": "error", "mensaje": "Tercero no encontrado."}), 404
+        desactivar_tercero(id_tercero)
+        return jsonify({
+            "estado": "exito",
+            "mensaje": "Tercero desactivado. Su historial contable se conserva.",
+        }), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
+
+
 @contabilidad_bp.route('/comprobantes', methods=['GET'])
 @api_requerir_roles('Administrador', 'Contador')
 def api_listar_comprobantes():
@@ -476,4 +557,11 @@ def ver_balance_prueba_html():
 def ver_puc_html():
     """Página de consulta del Plan Único de Cuentas."""
     return render_template('contabilidad/puc.html')
+
+
+@contabilidad_bp.route('/ver-terceros', methods=['GET'])
+@requerir_roles('Administrador', 'Contador')
+def ver_terceros_html():
+    """Página de administración de terceros."""
+    return render_template('contabilidad/terceros.html')
 
