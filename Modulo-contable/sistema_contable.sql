@@ -589,6 +589,7 @@ INSERT IGNORE INTO `conceptos_nomina`
   ('HENDF', 'Horas extra nocturnas dominical/festivo', 'DEVENGADO', 'HORAS', 2.65, '510515', NULL, 1, 1, 0, 36),
   ('BONIFICACION', 'Bonificación / incentivo', 'DEVENGADO', 'FIJO', 0, '510506', NULL, 1, 1, 0, 40),
   ('COMISION', 'Comisión', 'DEVENGADO', 'FIJO', 0, '520518', NULL, 1, 1, 0, 41),
+  ('RETROACTIVO', 'Retroactivo por contrato', 'DEVENGADO', 'FIJO', 0, '510506', NULL, 1, 1, 0, 42),
   ('SALUD_EMPLEADO', 'Salud empleado (4%)', 'DEDUCCION', 'IBC', 4.00, '237005', NULL, 0, 1, 0, 100),
   ('PENSION_EMPLEADO', 'Pensión empleado (4%)', 'DEDUCCION', 'IBC', 4.00, '238030', NULL, 0, 1, 0, 101),
   ('FSP', 'Fondo de solidaridad pensional', 'DEDUCCION', 'IBC', 0, '238095', NULL, 0, 1, 0, 102),

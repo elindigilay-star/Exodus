@@ -98,6 +98,42 @@ python run.py
 > define `EXODUS_DEMO=0`, usa una contraseña fuerte y deja `EXODUS_DEBUG` sin
 > activar.
 
+### Envío de colillas de nómina por correo
+
+Configura el servidor SMTP antes de iniciar la aplicación. En Windows:
+
+```bat
+set EXODUS_SMTP_HOST=smtp.office365.com
+set EXODUS_SMTP_PORT=587
+set EXODUS_SMTP_USER=nomina@empresa.com
+set EXODUS_SMTP_PASSWORD=mi_clave
+set EXODUS_SMTP_FROM=nomina@empresa.com
+set EXODUS_SMTP_SECURITY=starttls
+python run.py
+```
+
+| Variable                | Por defecto | Descripción                                      |
+|-------------------------|-------------|--------------------------------------------------|
+| `EXODUS_SMTP_HOST`      | *(vacío)*   | Servidor SMTP. Si está vacío, el envío está desactivado |
+| `EXODUS_SMTP_PORT`      | `587`       | Puerto SMTP                                      |
+| `EXODUS_SMTP_USER`      | *(vacío)*   | Usuario SMTP                                     |
+| `EXODUS_SMTP_PASSWORD`  | *(vacío)*   | Contraseña SMTP                                  |
+| `EXODUS_SMTP_FROM`      | `EXODUS_SMTP_USER` | Remitente de las colillas                 |
+| `EXODUS_SMTP_SECURITY`  | `starttls`  | `starttls`, `ssl` o `none`                       |
+| `EXODUS_SMTP_TIMEOUT`   | `15`        | Segundos de espera                               |
+
+Después de liquidar un periodo, abre **Nómina > Historial**, selecciona el
+periodo y usa **Enviar colillas por correo** o el botón **Correo** de cada
+empleado. Cada mensaje incluye el detalle en HTML y la colilla en PDF adjunta.
+
+### Retroactivo por contrato
+
+En **Nómina > Horas extras y deducciones > Retroactivo por contrato** puedes
+registrar un cambio de salario con fecha efectiva. El sistema calcula la
+diferencia en los periodos ya liquidados, crea la novedad `RETROACTIVO` en el
+periodo abierto y, si marcas la opción, actualiza el salario del empleado. Al
+contabilizar ese periodo, el valor se incluye en el asiento contable.
+
 ---
 
 ## 4. Ejecución

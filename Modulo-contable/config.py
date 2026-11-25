@@ -15,6 +15,15 @@ Los valores se pueden cambiar sin tocar el código con variables de entorno:
     EXODUS_HOST          (por defecto 127.0.0.1)
     EXODUS_PORT          (por defecto 5000)
     EXODUS_DEMO          "0" para no crear usuarios de demostración
+
+    Envío de colillas de nómina por correo:
+    EXODUS_SMTP_HOST       servidor SMTP (si está vacío, el envío está desactivado)
+    EXODUS_SMTP_PORT       (por defecto 587)
+    EXODUS_SMTP_USER       usuario SMTP (opcional)
+    EXODUS_SMTP_PASSWORD   contraseña SMTP (opcional)
+    EXODUS_SMTP_FROM       remitente (por defecto EXODUS_SMTP_USER)
+    EXODUS_SMTP_SECURITY   "starttls" (default), "ssl" o "none"
+    EXODUS_SMTP_TIMEOUT    segundos de espera (por defecto 15)
 """
 
 import os
@@ -76,3 +85,25 @@ DEBUG = _booleano("EXODUS_DEBUG", False)
 HOST = os.environ.get("EXODUS_HOST", "127.0.0.1")
 PORT = int(os.environ.get("EXODUS_PORT", "5000"))
 DEMO = _booleano("EXODUS_DEMO", True)
+
+# Correo saliente para colillas de nómina. Si no hay HOST, el módulo avisa
+# al usuario en lugar de intentar enviar.
+SMTP_HOST = os.environ.get("EXODUS_SMTP_HOST", "").strip()
+SMTP_PORT = int(os.environ.get("EXODUS_SMTP_PORT", "587"))
+SMTP_USER = os.environ.get("EXODUS_SMTP_USER", "").strip()
+# Gmail muestra la contraseña de aplicación en grupos de 4 caracteres; se
+# accepta con o sin espacios para evitar errores al copiarla.
+SMTP_PASSWORD = os.environ.get("EXODUS_SMTP_PASSWORD", "").replace(" ", "")
+SMTP_FROM = os.environ.get("EXODUS_SMTP_FROM", "").strip() or SMTP_USER
+SMTP_SECURITY = os.environ.get("EXODUS_SMTP_SECURITY", "starttls").strip().lower()
+SMTP_TIMEOUT = int(os.environ.get("EXODUS_SMTP_TIMEOUT", "15"))
+
+SMTP_CONFIG = {
+    "host": SMTP_HOST,
+    "port": SMTP_PORT,
+    "user": SMTP_USER,
+    "password": SMTP_PASSWORD,
+    "from": SMTP_FROM,
+    "security": SMTP_SECURITY,
+    "timeout": SMTP_TIMEOUT,
+}

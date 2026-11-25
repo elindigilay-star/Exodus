@@ -23,7 +23,7 @@
     <section class="view active" id="view-empleados">
         <div class="view-header">
             <h1>Empleados</h1>
-            <p>Registra empleados con sus datos laborales. El tipo de contrato, el riesgo ARL y las exoneraciones afectan el cálculo.</p>
+            <p>Registra empleados con sus datos laborales y su correo para el envío de colillas. El tipo de contrato, el riesgo ARL y las exoneraciones afectan el cálculo.</p>
         </div>
 
         <div class="panel">
@@ -45,6 +45,11 @@
                     <div class="field">
                         <label for="emp-cargo">Cargo</label>
                         <input id="emp-cargo" name="cargo" type="text">
+                    </div>
+                    <div class="field">
+                        <label for="emp-email">Correo electrónico</label>
+                        <input id="emp-email" name="email" type="email"
+                               placeholder="empleado@empresa.com">
                     </div>
                     <div class="field">
                         <label for="emp-salario">Salario base</label>
@@ -110,6 +115,7 @@
                         <tr>
                             <th>Nombre</th>
                             <th>Documento</th>
+                            <th>Correo</th>
                             <th>Cargo</th>
                             <th class="num">Salario base</th>
                             <th>Contrato</th>
@@ -120,7 +126,7 @@
                         </tr>
                     </thead>
                     <tbody id="tabla-empleados">
-                        <tr class="empty-row"><td colspan="9">Cargando…</td></tr>
+                        <tr class="empty-row"><td colspan="10">Cargando…</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -186,7 +192,7 @@
     <section class="view" id="view-extras">
         <div class="view-header">
             <h1>Horas extras y deducciones</h1>
-            <p>Registra horas extras, recargos, bonificaciones, embargos, libranzas y demás novedades antes de liquidar el periodo.</p>
+            <p>Registra horas extras, recargos, bonificaciones, embargos, libranzas, retroactivos por contrato y demás novedades antes de liquidar el periodo.</p>
         </div>
 
         <div class="panel">
@@ -232,6 +238,54 @@
         </div>
 
         <div class="panel">
+            <h2>Retroactivo por contrato</h2>
+            <p>Calcula la diferencia de salario entre lo pagado y lo que debió pagarse desde la fecha efectiva del cambio.</p>
+            <form id="form-retroactivo">
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="retro-empleado">Empleado</label>
+                        <select id="retro-empleado" name="id_empleado" required></select>
+                    </div>
+                    <div class="field">
+                        <label for="retro-efecto">Fecha efectiva del cambio</label>
+                        <input id="retro-efecto" name="fecha_efecto" type="date" required>
+                    </div>
+                    <div class="field">
+                        <label for="retro-hasta">Hasta</label>
+                        <input id="retro-hasta" name="fecha_hasta" type="date" required>
+                    </div>
+                    <div class="field">
+                        <label for="retro-registro">Fecha de registro en nómina</label>
+                        <input id="retro-registro" name="fecha_registro" type="date" required>
+                    </div>
+                    <div class="field">
+                        <label for="retro-anterior">Salario anterior</label>
+                        <input id="retro-anterior" name="salario_anterior" type="number" min="0" step="1000" required>
+                    </div>
+                    <div class="field">
+                        <label for="retro-nuevo">Salario nuevo</label>
+                        <input id="retro-nuevo" name="salario_nuevo" type="number" min="0" step="1000" required>
+                    </div>
+                    <div class="field full">
+                        <label for="retro-descripcion">Descripción (opcional)</label>
+                        <input id="retro-descripcion" name="descripcion" type="text"
+                               placeholder="Aumento de salario desde contrato">
+                    </div>
+                    <div class="field full">
+                        <label style="display:flex;gap:18px;flex-wrap:wrap;font-weight:500;">
+                            <span><input id="retro-actualizar" type="checkbox" name="actualizar_salario"
+                                         value="1" checked> Actualizar salario del empleado</span>
+                        </label>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="primary">Calcular y registrar retroactivo</button>
+                        <div class="msg" id="msg-retroactivo"></div>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="panel">
             <h2>Novedades activas</h2>
             <div class="table-scroll">
                 <table>
@@ -258,7 +312,7 @@
     <section class="view" id="view-historial">
         <div class="view-header">
             <h1>Historial de periodos</h1>
-            <p>Consulta el detalle por empleado, imprime colillas y genera el comprobante contable de nómina.</p>
+            <p>Consulta el detalle por empleado, imprime o envía colillas por correo y genera el comprobante contable de nómina.</p>
         </div>
 
         <div class="panel">
@@ -286,6 +340,12 @@
 
         <div class="panel" id="panel-detalle-periodo" style="display:none;">
             <h2 id="detalle-titulo">Detalle del periodo</h2>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0;">
+                <button type="button" class="btn btn-primary" id="btn-enviar-todas">
+                    Enviar colillas por correo
+                </button>
+                <div class="msg" id="msg-envio-colillas"></div>
+            </div>
             <div id="detalle-periodo"></div>
         </div>
     </section>

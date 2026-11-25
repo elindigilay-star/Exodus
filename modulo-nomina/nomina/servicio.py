@@ -11,6 +11,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from database.connection import obtener_conexion
 
+from . import modelo
+
 CENTAVO = Decimal("0.01")
 DIA = Decimal("1")
 
@@ -94,6 +96,7 @@ CONCEPTOS_DEFECTO = {
     "HONDF": {"nombre": "Horas ordinarias nocturnas dominical/festivo", "tipo": "DEVENGADO", "cuenta_puc": "510515", "cuenta_puc_credito": None, "afecta_ibc": 1, "afecta_retencion": 1},
     "HENDF": {"nombre": "Horas extra nocturnas dominical/festivo", "tipo": "DEVENGADO", "cuenta_puc": "510515", "cuenta_puc_credito": None, "afecta_ibc": 1, "afecta_retencion": 1},
     "BONIFICACION": {"nombre": "Bonificación / incentivo", "tipo": "DEVENGADO", "cuenta_puc": "510506", "cuenta_puc_credito": None, "afecta_ibc": 1, "afecta_retencion": 1},
+    "RETROACTIVO": {"nombre": "Retroactivo por contrato", "tipo": "DEVENGADO", "cuenta_puc": "510506", "cuenta_puc_credito": None, "afecta_ibc": 1, "afecta_retencion": 1},
     "COMISION": {"nombre": "Comisión", "tipo": "DEVENGADO", "cuenta_puc": "520518", "cuenta_puc_credito": None, "afecta_ibc": 1, "afecta_retencion": 1},
     "SALUD_EMPLEADO": {"nombre": "Salud empleado (4%)", "tipo": "DEDUCCION", "cuenta_puc": "237005", "cuenta_puc_credito": None, "afecta_ibc": 0, "afecta_retencion": 1},
     "PENSION_EMPLEADO": {"nombre": "Pensión empleado (4%)", "tipo": "DEDUCCION", "cuenta_puc": "238030", "cuenta_puc_credito": None, "afecta_ibc": 0, "afecta_retencion": 1},
@@ -395,6 +398,199 @@ def anular_novedad_nomina(id_novedad, id_usuario=None):
             return cursor.rowcount
     finally:
         conexion.close()
+
+
+# ---------------------------------------------------------------------------
+# Retroactivo por contrato
+# ---------------------------------------------------------------------------
+
+DIAS_MES_RETROACTIVO = Decimal("30")
+
+
+def _dias_retroactivos(inicio, fin):
+    """Días a compensar entre dos fechas, con tope de 30 por mes/periodo."""
+    if fin < inicio:
+        return Decimal("0")
+    return min(Decimal((fin - inicio).days + 1), DIAS_MES_RETROACTIVO)
+
+
+def calcular_retroactivo_contrato(id_empleado, fecha_efecto, fecha_hasta=None,
+                                  salario_anterior=None, salario_nuevo=None):
+    """Calcula la diferencia de salario en los periodos ya liquidados.
+
+    El retroactivo se obtiene de los periodos de nómina que se solapan con el
+    rango ``fecha_efecto`` a ``fecha_hasta``. Cada periodo aporta como máximo
+    30 días, igual que el convenio de liquidación del motor.
+    """
+    id_empleado = int(id_empleado or 0)
+    if not id_empleado:
+        raise ValueError("Selecciona un empleado.")
+
+    fecha_efecto = _fecha(fecha_efecto)
+    fecha_hasta = _fecha(fecha_hasta) if fecha_hasta else date.today()
+    if fecha_hasta < fecha_efecto:
+        raise ValueError("La fecha final no puede ser anterior a la fecha efectiva.")
+
+    anterior = _decimal(salario_anterior)
+    nuevo = _decimal(salario_nuevo)
+    if anterior <= 0 or nuevo <= 0:
+        raise ValueError("Los salarios anterior y nuevo deben ser mayores a 0.")
+    if nuevo <= anterior:
+        raise ValueError(
+            "El salario nuevo debe ser mayor al anterior para generar retroactivo."
+        )
+
+    conexion = obtener_conexion()
+    try:
+        with conexion.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id_empleado, nombres, apellidos
+                FROM empleados
+                WHERE id_empleado = %s AND estado = 'ACTIVO'
+                """,
+                (id_empleado,),
+            )
+            empleado = cursor.fetchone()
+            if not empleado:
+                raise ValueError("El empleado no existe o está inactivo.")
+
+            cursor.execute(
+                """
+                SELECT p.id_periodo, p.nombre, p.fecha_inicio, p.fecha_fin,
+                       p.estado, d.dias_laborados, d.salario_base
+                FROM nomina_detalle d
+                JOIN nomina_periodos p ON p.id_periodo = d.id_periodo
+                WHERE d.id_empleado = %s
+                  AND p.estado IN ('CALCULADO', 'CONTABILIZADO', 'PAGADO')
+                  AND p.fecha_inicio <= %s
+                  AND p.fecha_fin >= %s
+                ORDER BY p.fecha_inicio
+                """,
+                (id_empleado, fecha_hasta, fecha_efecto),
+            )
+            periodos = cursor.fetchall()
+            if not periodos:
+                raise ValueError(
+                    "No hay periodos liquidados entre las fechas indicadas."
+                )
+
+            diferencia_diaria = _redondear(
+                (nuevo - anterior) / DIAS_MES_RETROACTIVO
+            )
+            detalle = []
+            total = Decimal("0")
+            dias_totales = Decimal("0")
+            for fila in periodos:
+                inicio = max(_fecha(fila["fecha_inicio"]), fecha_efecto)
+                fin = min(_fecha(fila["fecha_fin"]), fecha_hasta)
+                dias = _dias_retroactivos(inicio, fin)
+                if dias <= 0:
+                    continue
+                valor = _redondear(diferencia_diaria * dias)
+                if valor <= 0:
+                    continue
+                total += valor
+                dias_totales += dias
+                detalle.append({
+                    "id_periodo": fila["id_periodo"],
+                    "periodo": fila["nombre"],
+                    "estado": fila["estado"],
+                    "desde": inicio.isoformat(),
+                    "hasta": fin.isoformat(),
+                    "dias": float(dias),
+                    "valor": float(valor),
+                })
+
+            total = _redondear(total)
+            if total <= 0:
+                raise ValueError("El rango indicado no genera retroactivo.")
+
+            return {
+                "id_empleado": id_empleado,
+                "empleado": f"{empleado['nombres']} {empleado['apellidos']}".strip(),
+                "fecha_efecto": fecha_efecto.isoformat(),
+                "fecha_hasta": fecha_hasta.isoformat(),
+                "salario_anterior": float(anterior),
+                "salario_nuevo": float(nuevo),
+                "diferencia_diaria": float(diferencia_diaria),
+                "dias_totales": float(dias_totales),
+                "periodos": detalle,
+                "total": float(total),
+            }
+    finally:
+        conexion.close()
+
+
+def crear_retroactivo_contrato(id_empleado, fecha_efecto, fecha_hasta=None,
+                               salario_anterior=None, salario_nuevo=None,
+                               fecha_registro=None, descripcion=None,
+                               actualizar_salario=False, id_usuario=None):
+    """Calcula el retroactivo y lo deja como novedad DEVENGADO del periodo.
+
+    La novedad se fecha con ``fecha_registro`` para que se liquide en el
+    periodo abierto, aunque el ajuste corresponda a periodos anteriores. Su
+    asiento contable se genera después con ``contabilizar_periodo``.
+    """
+    calculo = calcular_retroactivo_contrato(
+        id_empleado, fecha_efecto, fecha_hasta, salario_anterior, salario_nuevo
+    )
+    fecha_registro = _fecha(fecha_registro) if fecha_registro else date.today()
+
+    # Asegura el concepto en catálogos creados antes de esta funcionalidad.
+    conexion = obtener_conexion()
+    try:
+        with conexion.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT IGNORE INTO conceptos_nomina
+                    (codigo, nombre, tipo, base, porcentaje, cuenta_puc,
+                     cuenta_puc_credito, afecta_ibc, afecta_retencion,
+                     es_provision, orden)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    "RETROACTIVO", "Retroactivo por contrato", "DEVENGADO",
+                    "FIJO", 0, "510506", None, 1, 1, 0, 42,
+                ),
+            )
+        conexion.commit()
+    finally:
+        conexion.close()
+
+    resumen = "; ".join(
+        f"{item['periodo']} ({item['dias']} d)" for item in calculo["periodos"]
+    )
+    descripcion_base = (descripcion or "").strip() or "Retroactivo por contrato"
+    descripcion_final = (
+        f"{descripcion_base} | {calculo['fecha_efecto']} a "
+        f"{calculo['fecha_hasta']} | {resumen}"
+    )[:255]
+
+    id_novedad = crear_novedad_nomina(
+        id_empleado=id_empleado,
+        concepto_codigo="RETROACTIVO",
+        fecha=fecha_registro,
+        cantidad=calculo["dias_totales"],
+        valor_unitario=calculo["diferencia_diaria"],
+        valor_total=calculo["total"],
+        descripcion=descripcion_final,
+        aplica_ibc=1,
+        aplica_retencion=1,
+        id_usuario=id_usuario,
+    )
+
+    if actualizar_salario:
+        modelo.actualizar_empleado(
+            id_empleado, salario_base=calculo["salario_nuevo"]
+        )
+
+    return {
+        "id_novedad_nomina": id_novedad,
+        "fecha_registro": fecha_registro.isoformat(),
+        "salario_actualizado": bool(actualizar_salario),
+        **calculo,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1042,7 +1238,7 @@ def obtener_periodo(id_periodo):
                 return None
             cursor.execute(
                 """
-                SELECT d.*, e.nombres, e.apellidos, e.documento, e.cargo
+                SELECT d.*, e.nombres, e.apellidos, e.documento, e.cargo, e.email
                 FROM nomina_detalle d
                 JOIN empleados e ON e.id_empleado = d.id_empleado
                 WHERE d.id_periodo = %s

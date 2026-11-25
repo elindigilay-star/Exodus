@@ -82,27 +82,95 @@ def _columnas(cursor, tabla):
     return {fila["COLUMN_NAME"] for fila in cursor.fetchall()}
 
 
+def _ejecutar_migracion(cursor, sql, descripcion):
+    """Ejecuta una migración sin detener las demás si esta falla."""
+    try:
+        cursor.execute(sql)
+    except pymysql.MySQLError as error:
+        print(f"AVISO: no se pudo aplicar la migración '{descripcion}': {error}")
+
+
+def _migrar_parametros_nomina(cursor):
+    """Adapta la tabla antigua de parámetros al esquema actual."""
+    columnas = _columnas(cursor, "parametros_nomina")
+    if "nombre" in columnas and "clave" not in columnas:
+        _ejecutar_migracion(
+            cursor,
+            "ALTER TABLE parametros_nomina CHANGE COLUMN nombre "
+            "clave VARCHAR(80) NOT NULL",
+            "parametros_nomina.clave",
+        )
+        columnas.discard("nombre")
+        columnas.add("clave")
+
+    definiciones = (
+        ("unidad", "ENUM('PORCENTAJE','VALOR','FACTOR','HORAS','SMMLV','UVT') NOT NULL DEFAULT 'VALOR' AFTER clave"),
+        ("vigencia_desde", "DATE NULL AFTER descripcion"),
+        ("vigencia_hasta", "DATE NULL AFTER vigencia_desde"),
+        ("activo", "TINYINT(1) NOT NULL DEFAULT 1 AFTER vigencia_hasta"),
+        ("actualizado_en", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER activo"),
+    )
+    for columna, definicion in definiciones:
+        if columna not in columnas:
+            _ejecutar_migracion(
+                cursor,
+                f"ALTER TABLE parametros_nomina ADD COLUMN {columna} {definicion}",
+                f"parametros_nomina.{columna}",
+            )
+
+    _ejecutar_migracion(
+        cursor,
+        "ALTER TABLE parametros_nomina MODIFY COLUMN valor DECIMAL(16,4) NOT NULL DEFAULT 0.0000",
+        "parametros_nomina.valor",
+    )
+
+    cursor.execute(
+        """
+        SELECT INDEX_NAME
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'parametros_nomina'
+          AND COLUMN_NAME = 'clave'
+        """
+    )
+    if not cursor.fetchall():
+        _ejecutar_migracion(
+            cursor,
+            "ALTER TABLE parametros_nomina ADD UNIQUE KEY uq_parametro_nomina (clave)",
+            "parametros_nomina.uq_parametro_nomina",
+        )
+
+
 def _migrar_columnas(cursor):
     """Agrega columnas nuevas a bases creadas con versiones anteriores."""
+    _migrar_parametros_nomina(cursor)
     columnas_usuarios = _columnas(cursor, "usuarios")
     if "usuario" not in columnas_usuarios:
-        cursor.execute(
-            "ALTER TABLE usuarios ADD COLUMN usuario VARCHAR(50) NULL UNIQUE AFTER id_usuario"
+        _ejecutar_migracion(
+            cursor,
+            "ALTER TABLE usuarios ADD COLUMN usuario VARCHAR(50) NULL UNIQUE AFTER id_usuario",
+            "usuarios.usuario",
         )
     if "clave_hash" not in columnas_usuarios:
-        cursor.execute(
-            "ALTER TABLE usuarios ADD COLUMN clave_hash VARCHAR(255) NULL AFTER email"
+        _ejecutar_migracion(
+            cursor,
+            "ALTER TABLE usuarios ADD COLUMN clave_hash VARCHAR(255) NULL AFTER email",
+            "usuarios.clave_hash",
         )
     if "activo" not in columnas_usuarios:
-        cursor.execute(
-            "ALTER TABLE usuarios ADD COLUMN activo TINYINT(1) NOT NULL DEFAULT 1"
+        _ejecutar_migracion(
+            cursor,
+            "ALTER TABLE usuarios ADD COLUMN activo TINYINT(1) NOT NULL DEFAULT 1",
+            "usuarios.activo",
         )
 
     # El rol de nómina se agregó después de la primera versión del esquema.
-    cursor.execute(
+    _ejecutar_migracion(
+        cursor,
         "ALTER TABLE usuarios MODIFY COLUMN rol "
         "ENUM('Administrador','Contador','Auxiliar','Empleado','Recursos Humanos') "
-        "NOT NULL DEFAULT 'Empleado'"
+        "NOT NULL DEFAULT 'Empleado'",
+        "usuarios.rol",
     )
 
     columnas_gastos = _columnas(cursor, "gastos_deducibles")
@@ -114,13 +182,19 @@ def _migrar_columnas(cursor):
         ("estado_gasto", "ENUM('ACTIVO','ANULADO') NOT NULL DEFAULT 'ACTIVO' AFTER id_usuario"),
     ):
         if columna not in columnas_gastos:
-            cursor.execute(f"ALTER TABLE gastos_deducibles ADD COLUMN {columna} {definicion}")
+            _ejecutar_migracion(
+                cursor,
+                f"ALTER TABLE gastos_deducibles ADD COLUMN {columna} {definicion}",
+                f"gastos_deducibles.{columna}",
+            )
 
     columnas_productos = _columnas(cursor, "productos")
     if "id_etiqueta" not in columnas_productos:
-        cursor.execute(
+        _ejecutar_migracion(
+            cursor,
             "ALTER TABLE productos ADD COLUMN id_etiqueta INT NULL AFTER categoria, "
-            "ADD KEY idx_producto_etiqueta (id_etiqueta)"
+            "ADD KEY idx_producto_etiqueta (id_etiqueta)",
+            "productos.id_etiqueta",
         )
 
     columnas_empleados = _columnas(cursor, "empleados")
@@ -147,7 +221,11 @@ def _migrar_columnas(cursor):
     )
     for columna, definicion in columnas_nuevas_empleados:
         if columna not in columnas_empleados:
-            cursor.execute(f"ALTER TABLE empleados ADD COLUMN {columna} {definicion}")
+            _ejecutar_migracion(
+                cursor,
+                f"ALTER TABLE empleados ADD COLUMN {columna} {definicion}",
+                f"empleados.{columna}",
+            )
 
 
 def _cargar_puc(cursor):
@@ -251,10 +329,17 @@ def iniciar_db():
 
     conexion = obtener_conexion()
     try:
+        sentencias = list(_leer_sentencias())
+        ddl = [s for s in sentencias if s.lstrip().upper().startswith("CREATE")]
+        datos = [s for s in sentencias if not s.lstrip().upper().startswith("CREATE")]
         with conexion.cursor() as cursor:
-            for sentencia in _leer_sentencias():
-                cursor.execute(sentencia)
+            # Primero existen las tablas; después se adaptan las versiones
+            # antiguas y por último se cargan los datos semilla.
+            for sentencia in ddl:
+                _ejecutar_migracion(cursor, sentencia, "esquema")
             _migrar_columnas(cursor)
+            for sentencia in datos:
+                _ejecutar_migracion(cursor, sentencia, "datos iniciales")
             _cargar_puc(cursor)
             _crear_usuarios_demo(cursor)
         conexion.commit()
