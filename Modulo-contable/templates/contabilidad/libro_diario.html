@@ -127,8 +127,8 @@ function renderTabla(asientos) {
             <td>${a.descripcion}</td>
             <td>${a.referencia || '-'}</td>
             <td><span class="badge ${claseEstado[a.estado] || ''}">${a.estado}</span></td>
-            <td class="monto" style="text-align: right;">${debe.toLocaleString('es-CO', {minimumFractionDigits: 2})}</td>
-            <td class="monto" style="text-align: right;">${haber.toLocaleString('es-CO', {minimumFractionDigits: 2})}</td>
+            <td class="monto ${debe < 0 ? 'neg' : 'pos'}" style="text-align: right;">${debe.toLocaleString('es-CO', {minimumFractionDigits: 2})}</td>
+            <td class="monto ${haber < 0 ? 'neg' : 'pos'}" style="text-align: right;">${haber.toLocaleString('es-CO', {minimumFractionDigits: 2})}</td>
             <td style="text-align: center;">
                 <button class="btn btn-small btn-primary" onclick="verDetalle(${a.id_asiento})">Detalle</button>
             </td>
@@ -141,8 +141,8 @@ function renderTabla(asientos) {
     trTotal.className = 'total-destacado';
     trTotal.innerHTML = `
         <td colspan="5" style="text-align: right; font-weight: 700;">TOTALES GENERALES</td>
-        <td class="monto" style="text-align: right;">${totalGeneralDebe.toLocaleString('es-CO', {minimumFractionDigits: 2})}</td>
-        <td class="monto" style="text-align: right;">${totalGeneralHaber.toLocaleString('es-CO', {minimumFractionDigits: 2})}</td>
+        <td class="monto ${totalGeneralDebe < 0 ? 'neg' : 'pos'}" style="text-align: right;">${totalGeneralDebe.toLocaleString('es-CO', {minimumFractionDigits: 2})}</td>
+        <td class="monto ${totalGeneralHaber < 0 ? 'neg' : 'pos'}" style="text-align: right;">${totalGeneralHaber.toLocaleString('es-CO', {minimumFractionDigits: 2})}</td>
         <td></td>
     `;
     tbody.appendChild(trTotal);
@@ -209,14 +209,6 @@ function cerrarModal() {
 }
 
 document.addEventListener('DOMContentLoaded', cargarLibroDiario);
-    // Aplicar color rojo a montos negativos
-    document.querySelectorAll('.monto').forEach(celda => {
-        const texto = celda.textContent.replace('$', '').replace(/,/g, '');
-        const valor = parseFloat(texto);
-        if (valor < 0) {
-            celda.classList.add('monto-negativo');
-        }
-    });
 </script>
 
 <style>

@@ -12,30 +12,17 @@ from services.reporte_service import (
     exportar_estado_resultados_pdf, exportar_estado_resultados_excel,
     exportar_balance_general_pdf, exportar_balance_general_excel,
     exportar_consolidado_pdf, exportar_consolidado_excel,
-    exportar_libro_diario_pdf, exportar_libro_diario_excel,
-    exportar_libro_mayor_pdf, exportar_libro_mayor_excel,
-    exportar_balance_comprobacion_pdf, exportar_balance_comprobacion_excel,
     obtener_estado_resultados_con_periodo, obtener_balance_con_periodo,
-    obtener_consolidado_con_periodo,
-    obtener_libro_diario_con_periodo, obtener_libro_mayor_con_periodo,
-    obtener_balance_comprobacion_con_periodo
+    obtener_consolidado_con_periodo
 )
-from services.asiento_service import (
-    registrar_asiento, editar_asiento, contabilizar, anular,
-    listar as listar_asientos_svc, obtener as obtener_asiento_svc
+from services.comprobante_service import (
+    buscar_cuentas, crear_cuenta, crear_comprobante, listar_comprobantes,
+    obtener_comprobante, anular_comprobante, libro_mayor, balance_prueba
 )
-from services.libro_diario_service import generar_libro_diario, generar_libro_diario_resumido
-from models.plan_cuentas import (
-    listar_cuentas as listar_cuentas_svc,
-    crear_cuenta as crear_cuenta_svc,
-    actualizar_cuenta as actualizar_cuenta_svc,
-    eliminar_cuenta as eliminar_cuenta_svc,
-    obtener_arbol_cuentas as obtener_arbol_cuentas_svc,
+from services.tercero_service import (
+    listar_terceros, obtener_tercero, crear_tercero, actualizar_tercero,
+    desactivar_tercero, activar_tercero
 )
-from services.libro_mayor_service import (
-    generar_libro_mayor, obtener_movimientos_cuenta
-)
-from services.balance_comprobacion_service import generar_balance_comprobacion
 from routes.auth import api_requerir_roles, requerir_roles
 
 contabilidad_bp = Blueprint('contabilidad', __name__)
@@ -228,42 +215,6 @@ def api_exportar_reporte():
                 mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
             else:
                 return _error_formato()
-        elif tipo == 'libro_diario':
-            datos, periodo_txt = obtener_libro_diario_con_periodo(f_inicio, f_fin)
-            if formato == 'pdf':
-                stream = exportar_libro_diario_pdf(datos, periodo_txt)
-                nombre = 'libro_diario.pdf'
-                mime = 'application/pdf'
-            elif formato == 'excel':
-                stream = exportar_libro_diario_excel(datos, periodo_txt)
-                nombre = 'libro_diario.xlsx'
-                mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-            else:
-                return _error_formato()
-        elif tipo == 'libro_mayor':
-            datos, periodo_txt = obtener_libro_mayor_con_periodo(f_inicio, f_fin)
-            if formato == 'pdf':
-                stream = exportar_libro_mayor_pdf(datos, periodo_txt)
-                nombre = 'libro_mayor.pdf'
-                mime = 'application/pdf'
-            elif formato == 'excel':
-                stream = exportar_libro_mayor_excel(datos, periodo_txt)
-                nombre = 'libro_mayor.xlsx'
-                mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-            else:
-                return _error_formato()
-        elif tipo == 'balance_comprobacion':
-            datos, periodo_txt = obtener_balance_comprobacion_con_periodo(f_inicio, f_fin)
-            if formato == 'pdf':
-                stream = exportar_balance_comprobacion_pdf(datos, periodo_txt)
-                nombre = 'balance_comprobacion.pdf'
-                mime = 'application/pdf'
-            elif formato == 'excel':
-                stream = exportar_balance_comprobacion_excel(datos, periodo_txt)
-                nombre = 'balance_comprobacion.xlsx'
-                mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-            else:
-                return _error_formato()
         else:  # estado_resultados
             datos, periodo_txt = obtener_estado_resultados_con_periodo(f_inicio, f_fin)
             if formato == 'pdf':
@@ -348,319 +299,269 @@ def ver_listar_gastos_html():
                            fecha_inicio=f_inicio, fecha_fin=f_fin)
 
 
-# ============================================================================
-# PLAN DE CUENTAS (API)
-# ============================================================================
+# ---------------------------------------------------------------------------
+# Núcleo contable: PUC, comprobantes, libro mayor y balance de prueba
+# ---------------------------------------------------------------------------
 
-@contabilidad_bp.route('/plan-cuentas', methods=['GET'])
+def _error_contable(error):
+    """Respuesta JSON uniforme para errores del núcleo contable."""
+    if isinstance(error, pymysql.MySQLError):
+        print(f"AVISO: error de base de datos contable: {error}")
+        return jsonify({
+            "estado": "error",
+            "mensaje": "No se pudo consultar la base de datos.",
+        }), 500
+    return jsonify({"estado": "error", "mensaje": str(error)}), 400
+
+
+@contabilidad_bp.route('/puc', methods=['GET'])
 @api_requerir_roles('Administrador', 'Contador')
-def api_listar_plan_cuentas():
-    """Lista el plan de cuentas contables."""
+def api_puc():
+    """Busca cuentas del Plan Único de Cuentas."""
     try:
-        activo = request.args.get('activo')
-        solo_movimiento = request.args.get('solo_movimiento') == '1'
-        cuentas = listar_cuentas_svc(activo=activo, solo_movimiento=solo_movimiento)
+        termino = request.args.get('q') or request.args.get('termino')
+        solo_movimiento = request.args.get('solo_movimiento', '1') != '0'
+        cuentas = buscar_cuentas(termino, solo_movimiento=solo_movimiento)
         return jsonify({"estado": "exito", "data": cuentas}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
 
 
-@contabilidad_bp.route('/plan-cuentas', methods=['POST'])
+@contabilidad_bp.route('/puc', methods=['POST'])
 @api_requerir_roles('Administrador', 'Contador')
-def api_crear_plan_cuenta():
-    """Crea una nueva cuenta contable."""
+def api_crear_cuenta():
+    """Agrega una cuenta personalizada al PUC."""
     try:
         datos = request.get_json() or {}
-        id_cuenta = crear_cuenta_svc(
+        id_cuenta = crear_cuenta(
             codigo=datos.get('codigo'),
             nombre=datos.get('nombre'),
-            tipo=datos.get('tipo', 'cuenta'),
-            naturaleza=datos.get('naturaleza', 'ninguna'),
-            cuenta_padre_id=datos.get('cuenta_padre_id'),
-            nivel=int(datos.get('nivel', 1)),
-            permite_movimiento=datos.get('permite_movimiento', 1),
-            activo=datos.get('activo', 1),
-        )
-        return jsonify({"estado": "exito", "mensaje": "Cuenta contable creada.",
-                        "id_cuenta": id_cuenta}), 201
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
-
-
-@contabilidad_bp.route('/plan-cuentas/<int:id_cuenta>', methods=['PUT'])
-@api_requerir_roles('Administrador', 'Contador')
-def api_editar_plan_cuenta(id_cuenta):
-    """Edita una cuenta contable existente."""
-    try:
-        datos = request.get_json() or {}
-        filas = actualizar_cuenta_svc(
-            id_cuenta=id_cuenta,
-            codigo=datos.get('codigo'),
-            nombre=datos.get('nombre'),
-            tipo=datos.get('tipo', 'cuenta'),
-            naturaleza=datos.get('naturaleza', 'ninguna'),
-            cuenta_padre_id=datos.get('cuenta_padre_id'),
-            nivel=int(datos.get('nivel', 1)),
-            permite_movimiento=datos.get('permite_movimiento', 1),
-            activo=datos.get('activo', 1),
-        )
-        return jsonify({"estado": "exito", "mensaje": "Cuenta contable actualizada."}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
-
-
-@contabilidad_bp.route('/plan-cuentas/<int:id_cuenta>', methods=['DELETE'])
-@api_requerir_roles('Administrador', 'Contador')
-def api_eliminar_plan_cuenta(id_cuenta):
-    """Elimina lógicamente una cuenta contable."""
-    try:
-        filas = eliminar_cuenta_svc(id_cuenta)
-        return jsonify({"estado": "exito", "mensaje": "Cuenta contable eliminada."}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
-
-
-@contabilidad_bp.route('/plan-cuentas/arbol', methods=['GET'])
-@api_requerir_roles('Administrador', 'Contador')
-def api_arbol_plan_cuentas():
-    """Retorna el plan de cuentas organizado como árbol jerárquico."""
-    try:
-        arbol = obtener_arbol_cuentas_svc()
-        return jsonify({"estado": "exito", "data": arbol}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
-
-
-# ============================================================================
-# ASIENTOS CONTABLES (API)
-# ============================================================================
-
-@contabilidad_bp.route('/asientos', methods=['POST'])
-@api_requerir_roles('Contador', 'Administrador')
-def api_crear_asiento():
-    """Crea un asiento contable con doble entrada."""
-    try:
-        datos = request.get_json() or {}
-        id_usuario = session.get('usuario_id')
-        id_asiento = registrar_asiento(
-            numero_asiento=datos.get('numero_asiento'),
-            fecha=datos.get('fecha'),
-            descripcion=datos.get('descripcion'),
-            id_usuario=id_usuario,
-            referencia=datos.get('referencia'),
-            movimientos=datos.get('movimientos', []),
+            naturaleza=datos.get('naturaleza'),
+            grupo=datos.get('grupo'),
+            clase=datos.get('clase'),
         )
         return jsonify({
             "estado": "exito",
-            "mensaje": "Asiento contable creado en estado BORRADOR.",
-            "id_asiento": id_asiento,
+            "data": {"id_cuenta": id_cuenta},
+            "mensaje": "Cuenta creada correctamente.",
         }), 201
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
 
 
-@contabilidad_bp.route('/asientos', methods=['GET'])
+@contabilidad_bp.route('/terceros', methods=['GET'])
 @api_requerir_roles('Administrador', 'Contador')
-def api_listar_asientos():
-    """Lista asientos contables con totales de debe y haber."""
+def api_listar_terceros():
+    """Lista terceros para el selector de comprobantes y el libro auxiliar."""
     try:
-        f_inicio = request.args.get('fecha_inicio')
-        f_fin = request.args.get('fecha_fin')
-        estado = request.args.get('estado')
-        asientos = listar_asientos_svc(
-            fecha_inicio=f_inicio, fecha_fin=f_fin, estado=estado
+        solo_activos = request.args.get('solo_activos', '0') != '0'
+        terceros = listar_terceros(
+            q=request.args.get('q'),
+            solo_activos=solo_activos,
+            solo_inactivos=request.args.get('solo_inactivos', '0') != '0',
+            limite=request.args.get('limite'),
         )
-        # Convertir fechas a string para JSON serializable
-        resultado = []
-        for a in asientos:
-            item = dict(a)
-            item['fecha'] = fecha_a_texto(item.get('fecha'))
-            item['fecha_creacion'] = fecha_a_texto(item.get('fecha_creacion'))
-            item['fecha_contabilizacion'] = fecha_a_texto(item.get('fecha_contabilizacion'))
-            resultado.append(item)
-        return jsonify({"estado": "exito", "data": resultado}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
+        return jsonify({"estado": "exito", "data": terceros}), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
 
 
-@contabilidad_bp.route('/asientos/<int:id_asiento>', methods=['GET'])
+@contabilidad_bp.route('/terceros', methods=['POST'])
 @api_requerir_roles('Administrador', 'Contador')
-def api_obtener_asiento(id_asiento):
-    """Obtiene un asiento contable con todos sus movimientos."""
+def api_crear_tercero():
+    """Crea un cliente, proveedor u otro tercero."""
     try:
-        asiento = obtener_asiento_svc(id_asiento)
-        if not asiento:
-            return jsonify({"estado": "error", "mensaje": "Asiento no encontrado."}), 404
-        item = dict(asiento)
-        item['fecha'] = fecha_a_texto(item.get('fecha'))
-        item['fecha_creacion'] = fecha_a_texto(item.get('fecha_creacion'))
-        item['fecha_contabilizacion'] = fecha_a_texto(item.get('fecha_contabilizacion'))
-        # Convertir movimientos
-        movs = []
-        for m in item.get('movimientos', []):
-            mv = dict(m)
-            mv['debe'] = float(mv.get('debe', 0) or 0)
-            mv['haber'] = float(mv.get('haber', 0) or 0)
-            mv['base_gravable'] = float(mv.get('base_gravable', 0) or 0)
-            mv['valor_iva'] = float(mv.get('valor_iva', 0) or 0)
-            movs.append(mv)
-        item['movimientos'] = movs
-        return jsonify({"estado": "exito", "data": item}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
+        id_tercero = crear_tercero(request.get_json() or {})
+        return jsonify({
+            "estado": "exito",
+            "data": {"id_tercero": id_tercero},
+            "mensaje": "Tercero creado correctamente.",
+        }), 201
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
 
 
-@contabilidad_bp.route('/asientos/<int:id_asiento>', methods=['PUT'])
-@api_requerir_roles('Contador', 'Administrador')
-def api_editar_asiento(id_asiento):
-    """Edita un asiento contable en borrador."""
+@contabilidad_bp.route('/terceros/<int:id_tercero>', methods=['GET'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_obtener_tercero(id_tercero):
+    try:
+        tercero = obtener_tercero(id_tercero)
+        if not tercero:
+            return jsonify({"estado": "error", "mensaje": "Tercero no encontrado."}), 404
+        return jsonify({"estado": "exito", "data": tercero}), 200
+    except pymysql.MySQLError as error:
+        return _error_contable(error)
+
+
+@contabilidad_bp.route('/terceros/<int:id_tercero>', methods=['PUT'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_editar_tercero(id_tercero):
+    """Edita un tercero; ``activo: true`` también lo reactiva."""
+    try:
+        afectados = actualizar_tercero(id_tercero, request.get_json() or {})
+        if not afectados:
+            return jsonify({"estado": "error", "mensaje": "Tercero no encontrado."}), 404
+        return jsonify({
+            "estado": "exito",
+            "data": obtener_tercero(id_tercero),
+            "mensaje": "Tercero actualizado correctamente.",
+        }), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
+
+
+@contabilidad_bp.route('/terceros/<int:id_tercero>', methods=['DELETE'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_desactivar_tercero(id_tercero):
+    """Da de baja un tercero sin borrar sus comprobantes históricos."""
+    try:
+        if not obtener_tercero(id_tercero):
+            return jsonify({"estado": "error", "mensaje": "Tercero no encontrado."}), 404
+        desactivar_tercero(id_tercero)
+        return jsonify({
+            "estado": "exito",
+            "mensaje": "Tercero desactivado. Su historial contable se conserva.",
+        }), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
+
+
+@contabilidad_bp.route('/comprobantes', methods=['GET'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_listar_comprobantes():
+    """Lista comprobantes con filtros de fecha, estado y tipo."""
+    try:
+        comprobantes = listar_comprobantes(
+            fecha_inicio=request.args.get('fecha_inicio'),
+            fecha_fin=request.args.get('fecha_fin'),
+            estado=request.args.get('estado'),
+            tipo=request.args.get('tipo'),
+        )
+        return jsonify({"estado": "exito", "data": comprobantes}), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
+
+
+@contabilidad_bp.route('/comprobantes', methods=['POST'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_crear_comprobante():
+    """Crea un comprobante contable balanceado."""
     try:
         datos = request.get_json() or {}
-        filas = editar_asiento(
-            id_asiento=id_asiento,
+        resultado = crear_comprobante(
+            tipo=datos.get('tipo'),
             fecha=datos.get('fecha'),
             descripcion=datos.get('descripcion'),
-            referencia=datos.get('referencia'),
-            movimientos=datos.get('movimientos', []),
+            lineas=datos.get('lineas') or [],
+            id_usuario=session.get('usuario_id'),
+            id_tercero=datos.get('id_tercero'),
+            numero=datos.get('numero'),
         )
-        return jsonify({"estado": "exito", "mensaje": "Asiento actualizado."}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
+        return jsonify({
+            "estado": "exito",
+            "data": resultado,
+            "mensaje": "Comprobante registrado correctamente.",
+        }), 201
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
 
 
-@contabilidad_bp.route('/asientos/<int:id_asiento>/contabilizar', methods=['POST'])
-@api_requerir_roles('Contador', 'Administrador')
-def api_contabilizar_asiento(id_asiento):
-    """Contabiliza un asiento (BORRADOR -> CONTABLE)."""
-    try:
-        filas = contabilizar(id_asiento)
-        return jsonify({"estado": "exito", "mensaje": "Asiento contabilizado."}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
-
-
-@contabilidad_bp.route('/asientos/<int:id_asiento>/anular', methods=['POST'])
-@api_requerir_roles('Contador', 'Administrador')
-def api_anular_asiento(id_asiento):
-    """Anula un asiento contable."""
-    try:
-        filas = anular(id_asiento)
-        return jsonify({"estado": "exito", "mensaje": "Asiento anulado."}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
-
-
-# ============================================================================
-# LIBRO DIARIO (API)
-# ============================================================================
-
-@contabilidad_bp.route('/libro-diario', methods=['GET'])
+@contabilidad_bp.route('/comprobantes/<int:id_comprobante>', methods=['GET'])
 @api_requerir_roles('Administrador', 'Contador')
-def api_libro_diario():
-    """Devuelve el libro diaro con asientos y movimientos."""
+def api_obtener_comprobante(id_comprobante):
+    """Devuelve un comprobante con su detalle."""
     try:
-        f_inicio = request.args.get('fecha_inicio')
-        f_fin = request.args.get('fecha_fin')
-        estado = request.args.get('estado', 'CONTABLE')
-        diario = generar_libro_diario(
-            fecha_inicio=f_inicio, fecha_fin=f_fin, estado=estado
-        )
-        return jsonify({"estado": "exito", "data": diario}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
+        comprobante = obtener_comprobante(id_comprobante)
+        if not comprobante:
+            return jsonify({"estado": "error", "mensaje": "Comprobante no encontrado."}), 404
+        return jsonify({"estado": "exito", "data": comprobante}), 200
+    except pymysql.MySQLError as error:
+        return _error_contable(error)
 
 
-# ============================================================================
-# LIBRO MAYOR (API)
-# ============================================================================
+@contabilidad_bp.route('/comprobantes/<int:id_comprobante>/anular', methods=['POST'])
+@api_requerir_roles('Administrador', 'Contador')
+def api_anular_comprobante(id_comprobante):
+    """Anula lógicamente un comprobante."""
+    try:
+        anular_comprobante(id_comprobante)
+        return jsonify({"estado": "exito", "mensaje": "Comprobante anulado."}), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
+
 
 @contabilidad_bp.route('/libro-mayor', methods=['GET'])
 @api_requerir_roles('Administrador', 'Contador')
 def api_libro_mayor():
-    """Devuelve el libro mayor con saldos por cuenta."""
+    """Libro mayor de una cuenta con saldo corrido."""
     try:
-        f_inicio = request.args.get('fecha_inicio')
-        f_fin = request.args.get('fecha_fin')
-        id_cuenta = request.args.get('id_cuenta')
-        id_cuenta = int(id_cuenta) if id_cuenta else None
-        mayor = generar_libro_mayor(
-            fecha_inicio=f_inicio, fecha_fin=f_fin, id_cuenta=id_cuenta
+        datos = libro_mayor(
+            cuenta_codigo=request.args.get('cuenta') or request.args.get('codigo'),
+            fecha_inicio=request.args.get('fecha_inicio'),
+            fecha_fin=request.args.get('fecha_fin'),
+            id_tercero=request.args.get('id_tercero'),
         )
-        return jsonify({"estado": "exito", "data": mayor}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
+        return jsonify({"estado": "exito", "data": datos}), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
 
 
-@contabilidad_bp.route('/libro-mayor/<int:id_cuenta>/movimientos', methods=['GET'])
+@contabilidad_bp.route('/balance-prueba', methods=['GET'])
 @api_requerir_roles('Administrador', 'Contador')
-def api_movimientos_cuenta(id_cuenta):
-    """Devuelve los movimientos detallados de una cuenta contable."""
+def api_balance_prueba():
+    """Balance de prueba por cuenta."""
     try:
-        f_inicio = request.args.get('fecha_inicio')
-        f_fin = request.args.get('fecha_fin')
-        movimientos = obtener_movimientos_cuenta(
-            id_cuenta=id_cuenta,
-            fecha_inicio=f_inicio,
-            fecha_fin=f_fin,
+        datos = balance_prueba(
+            fecha_inicio=request.args.get('fecha_inicio'),
+            fecha_fin=request.args.get('fecha_fin'),
         )
-        return jsonify({"estado": "exito", "data": movimientos}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
+        return jsonify({"estado": "exito", "data": datos}), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_contable(error)
 
 
-# ============================================================================
-# BALANCE DE COMPROBACIÓN (API)
-# ============================================================================
-
-@contabilidad_bp.route('/balance-comprobacion', methods=['GET'])
-@api_requerir_roles('Administrador', 'Contador')
-def api_balance_comprobacion():
-    """Devuelve el balance de comprobación (prueba de saldos)."""
-    try:
-        f_inicio = request.args.get('fecha_inicio')
-        f_fin = request.args.get('fecha_fin')
-        balance = generar_balance_comprobacion(
-            fecha_inicio=f_inicio, fecha_fin=f_fin
-        )
-        return jsonify({"estado": "exito", "data": balance}), 200
-    except ValueError as error:
-        return jsonify({"estado": "error", "mensaje": str(error)}), 400
-
-
-# ============================================================================
-# Vistas HTML (renderizado)
-# ============================================================================
-
-@contabilidad_bp.route('/ver-plan-cuentas', methods=['GET'])
+@contabilidad_bp.route('/ver-comprobantes', methods=['GET'])
 @requerir_roles('Administrador', 'Contador')
-def ver_plan_cuentas_html():
-    """Muestra la página del Plan de Cuentas."""
-    return render_template('contabilidad/plan_cuentas.html')
-
-
-@contabilidad_bp.route('/ver-asientos', methods=['GET'])
-@requerir_roles('Administrador', 'Contador')
-def ver_asientos_html():
-    """Muestra la página de Asientos Contables."""
-    return render_template('contabilidad/asientos.html')
-
-
-@contabilidad_bp.route('/ver-libro-diario', methods=['GET'])
-@requerir_roles('Administrador', 'Contador')
-def ver_libro_diario_html():
-    """Muestra la página del Libro Diario."""
-    return render_template('contabilidad/libro_diario.html')
+def ver_comprobantes_html():
+    """Página de comprobantes contables."""
+    return render_template('contabilidad/comprobantes.html')
 
 
 @contabilidad_bp.route('/ver-libro-mayor', methods=['GET'])
 @requerir_roles('Administrador', 'Contador')
 def ver_libro_mayor_html():
-    """Muestra la página del Libro Mayor."""
+    """Página del libro mayor."""
     return render_template('contabilidad/libro_mayor.html')
 
 
-@contabilidad_bp.route('/ver-balance-comprobacion', methods=['GET'])
+@contabilidad_bp.route('/ver-balance-prueba', methods=['GET'])
 @requerir_roles('Administrador', 'Contador')
-def ver_balance_comprobacion_html():
-    """Muestra la página del Balance de Comprobación."""
-    return render_template('contabilidad/balance_comprobacion.html')
+def ver_balance_prueba_html():
+    """Página del balance de prueba."""
+    f_inicio = request.args.get('fecha_inicio')
+    f_fin = request.args.get('fecha_fin')
+    try:
+        datos = balance_prueba(f_inicio, f_fin)
+    except (ValueError, pymysql.MySQLError) as error:
+        print(f"AVISO: no se pudo calcular el balance de prueba: {error}")
+        datos = {
+            "cuentas": [], "total_debitos": 0.0, "total_creditos": 0.0,
+            "diferencia": 0.0, "cuadra": True,
+        }
+    return render_template('contabilidad/balance_prueba.html', data=datos,
+                           fecha_inicio=f_inicio, fecha_fin=f_fin)
+
+
+@contabilidad_bp.route('/ver-puc', methods=['GET'])
+@requerir_roles('Administrador', 'Contador')
+def ver_puc_html():
+    """Página de consulta del Plan Único de Cuentas."""
+    return render_template('contabilidad/puc.html')
+
+
+@contabilidad_bp.route('/ver-terceros', methods=['GET'])
+@requerir_roles('Administrador', 'Contador')
+def ver_terceros_html():
+    """Página de administración de terceros."""
+    return render_template('contabilidad/terceros.html')
+

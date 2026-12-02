@@ -10,6 +10,7 @@ verdad). Al arrancar, la aplicación:
      EXODUS_DEMO no es "0".
 """
 
+import csv
 import os
 import re
 
@@ -21,6 +22,9 @@ from database.connection import obtener_conexion
 
 RUTA_ESQUEMA = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "sistema_contable.sql"
+)
+RUTA_PUC = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "puc_colombia.csv"
 )
 
 CREDENCIALES_DEMO = {
@@ -78,27 +82,95 @@ def _columnas(cursor, tabla):
     return {fila["COLUMN_NAME"] for fila in cursor.fetchall()}
 
 
+def _ejecutar_migracion(cursor, sql, descripcion):
+    """Ejecuta una migración sin detener las demás si esta falla."""
+    try:
+        cursor.execute(sql)
+    except pymysql.MySQLError as error:
+        print(f"AVISO: no se pudo aplicar la migración '{descripcion}': {error}")
+
+
+def _migrar_parametros_nomina(cursor):
+    """Adapta la tabla antigua de parámetros al esquema actual."""
+    columnas = _columnas(cursor, "parametros_nomina")
+    if "nombre" in columnas and "clave" not in columnas:
+        _ejecutar_migracion(
+            cursor,
+            "ALTER TABLE parametros_nomina CHANGE COLUMN nombre "
+            "clave VARCHAR(80) NOT NULL",
+            "parametros_nomina.clave",
+        )
+        columnas.discard("nombre")
+        columnas.add("clave")
+
+    definiciones = (
+        ("unidad", "ENUM('PORCENTAJE','VALOR','FACTOR','HORAS','SMMLV','UVT') NOT NULL DEFAULT 'VALOR' AFTER clave"),
+        ("vigencia_desde", "DATE NULL AFTER descripcion"),
+        ("vigencia_hasta", "DATE NULL AFTER vigencia_desde"),
+        ("activo", "TINYINT(1) NOT NULL DEFAULT 1 AFTER vigencia_hasta"),
+        ("actualizado_en", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER activo"),
+    )
+    for columna, definicion in definiciones:
+        if columna not in columnas:
+            _ejecutar_migracion(
+                cursor,
+                f"ALTER TABLE parametros_nomina ADD COLUMN {columna} {definicion}",
+                f"parametros_nomina.{columna}",
+            )
+
+    _ejecutar_migracion(
+        cursor,
+        "ALTER TABLE parametros_nomina MODIFY COLUMN valor DECIMAL(16,4) NOT NULL DEFAULT 0.0000",
+        "parametros_nomina.valor",
+    )
+
+    cursor.execute(
+        """
+        SELECT INDEX_NAME
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'parametros_nomina'
+          AND COLUMN_NAME = 'clave'
+        """
+    )
+    if not cursor.fetchall():
+        _ejecutar_migracion(
+            cursor,
+            "ALTER TABLE parametros_nomina ADD UNIQUE KEY uq_parametro_nomina (clave)",
+            "parametros_nomina.uq_parametro_nomina",
+        )
+
+
 def _migrar_columnas(cursor):
     """Agrega columnas nuevas a bases creadas con versiones anteriores."""
+    _migrar_parametros_nomina(cursor)
     columnas_usuarios = _columnas(cursor, "usuarios")
     if "usuario" not in columnas_usuarios:
-        cursor.execute(
-            "ALTER TABLE usuarios ADD COLUMN usuario VARCHAR(50) NULL UNIQUE AFTER id_usuario"
+        _ejecutar_migracion(
+            cursor,
+            "ALTER TABLE usuarios ADD COLUMN usuario VARCHAR(50) NULL UNIQUE AFTER id_usuario",
+            "usuarios.usuario",
         )
     if "clave_hash" not in columnas_usuarios:
-        cursor.execute(
-            "ALTER TABLE usuarios ADD COLUMN clave_hash VARCHAR(255) NULL AFTER email"
+        _ejecutar_migracion(
+            cursor,
+            "ALTER TABLE usuarios ADD COLUMN clave_hash VARCHAR(255) NULL AFTER email",
+            "usuarios.clave_hash",
         )
     if "activo" not in columnas_usuarios:
-        cursor.execute(
-            "ALTER TABLE usuarios ADD COLUMN activo TINYINT(1) NOT NULL DEFAULT 1"
+        _ejecutar_migracion(
+            cursor,
+            "ALTER TABLE usuarios ADD COLUMN activo TINYINT(1) NOT NULL DEFAULT 1",
+            "usuarios.activo",
         )
 
     # El rol de nómina se agregó después de la primera versión del esquema.
-    cursor.execute(
+    _ejecutar_migracion(
+        cursor,
         "ALTER TABLE usuarios MODIFY COLUMN rol "
         "ENUM('Administrador','Contador','Auxiliar','Empleado','Recursos Humanos') "
-        "NOT NULL DEFAULT 'Empleado'"
+        "NOT NULL DEFAULT 'Empleado'",
+        "usuarios.rol",
     )
 
     columnas_gastos = _columnas(cursor, "gastos_deducibles")
@@ -110,14 +182,101 @@ def _migrar_columnas(cursor):
         ("estado_gasto", "ENUM('ACTIVO','ANULADO') NOT NULL DEFAULT 'ACTIVO' AFTER id_usuario"),
     ):
         if columna not in columnas_gastos:
-            cursor.execute(f"ALTER TABLE gastos_deducibles ADD COLUMN {columna} {definicion}")
+            _ejecutar_migracion(
+                cursor,
+                f"ALTER TABLE gastos_deducibles ADD COLUMN {columna} {definicion}",
+                f"gastos_deducibles.{columna}",
+            )
 
     columnas_productos = _columnas(cursor, "productos")
     if "id_etiqueta" not in columnas_productos:
-        cursor.execute(
+        _ejecutar_migracion(
+            cursor,
             "ALTER TABLE productos ADD COLUMN id_etiqueta INT NULL AFTER categoria, "
-            "ADD KEY idx_producto_etiqueta (id_etiqueta)"
+            "ADD KEY idx_producto_etiqueta (id_etiqueta)",
+            "productos.id_etiqueta",
         )
+
+    columnas_empleados = _columnas(cursor, "empleados")
+    columnas_nuevas_empleados = (
+        ("tipo_documento", "VARCHAR(10) NOT NULL DEFAULT 'CC' AFTER documento"),
+        ("email", "VARCHAR(120) NULL AFTER cargo"),
+        ("telefono", "VARCHAR(30) NULL AFTER email"),
+        ("direccion", "VARCHAR(200) NULL AFTER telefono"),
+        ("ciudad", "VARCHAR(80) NULL AFTER direccion"),
+        ("fecha_nacimiento", "DATE NULL AFTER ciudad"),
+        ("sexo", "ENUM('M','F','OTRO') NULL AFTER fecha_nacimiento"),
+        ("estado_civil", "VARCHAR(30) NULL AFTER sexo"),
+        ("tipo_contrato", "ENUM('INDEFINIDO','FIJO','OBRA_LABOR','APRENDIZAJE','PRESTACION_SERVICIOS') NOT NULL DEFAULT 'INDEFINIDO' AFTER estado_civil"),
+        ("fecha_retiro", "DATE NULL AFTER fecha_ingreso"),
+        ("salario_integral", "TINYINT(1) NOT NULL DEFAULT 0 AFTER salario_base"),
+        ("auxilio_transporte", "DECIMAL(12,2) NULL AFTER salario_integral"),
+        ("riesgo_arl", "TINYINT(4) NOT NULL DEFAULT 1 AFTER auxilio_transporte"),
+        ("exonerado_salud", "TINYINT(1) NOT NULL DEFAULT 0 AFTER riesgo_arl"),
+        ("exonerado_parafiscales", "TINYINT(1) NOT NULL DEFAULT 0 AFTER exonerado_salud"),
+        ("centro_costo", "VARCHAR(80) NULL AFTER exonerado_parafiscales"),
+        ("banco", "VARCHAR(80) NULL AFTER centro_costo"),
+        ("cuenta_banco", "VARCHAR(50) NULL AFTER banco"),
+        ("dependientes", "INT(11) NOT NULL DEFAULT 0 AFTER cuenta_banco"),
+    )
+    for columna, definicion in columnas_nuevas_empleados:
+        if columna not in columnas_empleados:
+            _ejecutar_migracion(
+                cursor,
+                f"ALTER TABLE empleados ADD COLUMN {columna} {definicion}",
+                f"empleados.{columna}",
+            )
+
+
+def _cargar_puc(cursor):
+    """Carga o actualiza el Plan Único de Cuentas desde el CSV del proyecto.
+
+    Es idempotente: la clave única es el código de la cuenta. Si el CSV no
+    existe (por ejemplo, una instalación mínima), el sistema sigue funcionando
+    y el catálogo puede crearse manualmente.
+    """
+    if not os.path.exists(RUTA_PUC):
+        return
+
+    filas = []
+    with open(RUTA_PUC, encoding="utf-8", newline="") as archivo:
+        for fila in csv.DictReader(archivo):
+            codigo = (fila.get("codigo") or "").strip()
+            nombre = " ".join((fila.get("nombre") or "").split())
+            if not codigo or not nombre:
+                continue
+            try:
+                nivel = int(fila.get("nivel") or len(codigo))
+                es_movimiento = int(fila.get("es_movimiento") or 1)
+            except ValueError:
+                nivel = len(codigo)
+                es_movimiento = 1
+            grupo = " ".join((fila.get("grupo") or "").split()) or None
+            clase = (fila.get("clase") or codigo[:1]).strip()[:1] or "9"
+            naturaleza = (fila.get("naturaleza") or "DEBITO").strip().upper()
+            if naturaleza not in ("DEBITO", "CREDITO"):
+                naturaleza = "DEBITO"
+            filas.append((codigo, nombre, nivel, clase, grupo, naturaleza, es_movimiento))
+
+    if not filas:
+        return
+
+    cursor.executemany(
+        """
+        INSERT INTO puc_cuentas
+            (codigo, nombre, nivel, clase, grupo, naturaleza, es_movimiento)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        ON DUPLICATE KEY UPDATE
+            nombre = VALUES(nombre),
+            nivel = VALUES(nivel),
+            clase = VALUES(clase),
+            grupo = VALUES(grupo),
+            naturaleza = VALUES(naturaleza),
+            es_movimiento = VALUES(es_movimiento)
+        """,
+        filas,
+    )
+
 
 
 def _crear_usuarios_demo(cursor):
@@ -148,84 +307,6 @@ def _crear_usuarios_demo(cursor):
     )
 
 
-def _seed_plan_cuentas(cursor):
-    """Siembra el plan de cuentas base para PYMES colombianas si la tabla está vacía."""
-    cursor.execute("SELECT COUNT(*) AS total FROM plan_cuentas")
-    if cursor.fetchone()["total"] > 0:
-        return
-
-    cuentas = [
-        # (codigo, nombre, tipo, naturaleza, cuenta_padre_codigo, nivel, permite_movimiento)
-        ("1", "ACTIVO", "grupo", "ninguna", None, 1, 0),
-        ("11", "ACTIVO CIRCULANTE", "grupo", "ninguna", "1", 2, 0),
-        ("1105", "Caja", "cuenta", "deudora", "11", 3, 1),
-        ("1110", "Bancos", "cuenta", "deudora", "11", 3, 1),
-        ("1130", "Inventario de mercancías", "cuenta", "deudora", "11", 3, 1),
-        ("1305", "Cuentas por cobrar clientes", "cuenta", "deudora", "11", 3, 1),
-        ("12", "ACTIVO NO CIRCULANTE", "grupo", "ninguna", "1", 2, 0),
-        ("1205", "Mobiliario y equipo", "cuenta", "deudora", "12", 3, 1),
-        ("2", "PASIVO", "grupo", "ninguna", None, 1, 0),
-        ("21", "PASIVO CIRCULANTE", "grupo", "ninguna", "2", 2, 0),
-        ("2105", "Proveedores / Cuentas por pagar", "cuenta", "acreedora", "21", 3, 1),
-        ("2110", "IVA por pagar", "cuenta", "acreedora", "21", 3, 1),
-        ("2405", "Nómina por pagar", "cuenta", "acreedora", "21", 3, 1),
-        ("2410", "Retenciones y aportes por pagar", "cuenta", "acreedora", "21", 3, 1),
-        ("3", "PATRIMONIO", "grupo", "ninguna", None, 1, 0),
-        ("3105", "Capital social", "cuenta", "acreedora", "3", 3, 1),
-        ("3110", "Utilidades acumuladas", "cuenta", "acreedora", "3", 3, 1),
-        ("4", "INGRESOS", "grupo", "ninguna", None, 1, 0),
-        ("4105", "Ventas", "cuenta", "acreedora", "4", 3, 1),
-        ("5", "COSTOS Y GASTOS", "grupo", "ninguna", None, 1, 0),
-        ("5105", "Costo de ventas", "cuenta", "deudora", "5", 3, 1),
-        ("5205", "Gastos de nómina", "cuenta", "deudora", "5", 3, 1),
-        ("5210", "Gastos generales deducibles", "cuenta", "deudora", "5", 3, 1),
-        ("5220", "Servicios públicos", "cuenta", "deudora", "5", 3, 1),
-        ("5230", "Arriendos", "cuenta", "deudora", "5", 3, 1),
-    ]
-
-    # Insertar en orden de nivel para respetar claves foráneas autopreferenciadas
-    for nivel in (1, 2, 3):
-        for codigo, nombre, tipo, naturaleza, padre_codigo, lev, permite in cuentas:
-            if lev != nivel:
-                continue
-            padre_id = None
-            if padre_codigo:
-                cursor.execute("SELECT id_cuenta FROM plan_cuentas WHERE codigo = %s", (padre_codigo,))
-                fila = cursor.fetchone()
-                if fila:
-                    padre_id = fila["id_cuenta"]
-            cursor.execute(
-                """
-                INSERT IGNORE INTO plan_cuentas
-                    (codigo, nombre, tipo, naturaleza, cuenta_padre_id, nivel, permite_movimiento, activo)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, 1)
-                """,
-                (codigo, nombre, tipo, naturaleza, padre_id, lev, permite),
-            )
-
-
-def _seed_parametros_tributarios(cursor):
-    """Siembra parámetros tributarios base (IVA colombiano) si la tabla está vacía."""
-    cursor.execute("SELECT COUNT(*) AS total FROM parametros_tributarios")
-    if cursor.fetchone()["total"] > 0:
-        return
-
-    from datetime import date
-    parametros = [
-        ("IVA general", 19.000, date(2020, 1, 1), None),
-        ("IVA reducido", 5.000, date(2020, 1, 1), None),
-        ("IVA excluido", 0.000, date(2020, 1, 1), None),
-    ]
-    cursor.executemany(
-        """
-        INSERT IGNORE INTO parametros_tributarios
-            (nombre, valor, vigencia_desde, vigencia_hasta, activo)
-        VALUES (%s, %s, %s, %s, 1)
-        """,
-        parametros,
-    )
-
-
 def crear_admin(usuario, clave, nombre="Administrador", email=None):
     """Crea (o actualiza la clave de) un usuario administrador."""
     from models.usuario import crear_usuario, existe_usuario  # import local: evita ciclos
@@ -248,12 +329,18 @@ def iniciar_db():
 
     conexion = obtener_conexion()
     try:
+        sentencias = list(_leer_sentencias())
+        ddl = [s for s in sentencias if s.lstrip().upper().startswith("CREATE")]
+        datos = [s for s in sentencias if not s.lstrip().upper().startswith("CREATE")]
         with conexion.cursor() as cursor:
-            for sentencia in _leer_sentencias():
-                cursor.execute(sentencia)
+            # Primero existen las tablas; después se adaptan las versiones
+            # antiguas y por último se cargan los datos semilla.
+            for sentencia in ddl:
+                _ejecutar_migracion(cursor, sentencia, "esquema")
             _migrar_columnas(cursor)
-            _seed_plan_cuentas(cursor)
-            _seed_parametros_tributarios(cursor)
+            for sentencia in datos:
+                _ejecutar_migracion(cursor, sentencia, "datos iniciales")
+            _cargar_puc(cursor)
             _crear_usuarios_demo(cursor)
         conexion.commit()
     finally:

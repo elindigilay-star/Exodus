@@ -6,7 +6,7 @@ from flask import (Blueprint, jsonify, render_template, request, session)
 
 from routes.auth import api_requerir_roles, requerir_roles
 
-from . import modelo, servicio
+from . import colilla_correo, modelo, servicio
 
 nomina_bp = Blueprint('nomina', __name__, template_folder='templates', static_folder='static')
 
@@ -137,36 +137,44 @@ def api_crear_empleado():
 @nomina_bp.route('/empleados/actualizar', methods=['POST'])
 @api_requerir_roles('Administrador', 'Recursos Humanos')
 def api_actualizar_empleado():
-    """Actualiza datos laborales del empleado (contrato, ARL, exoneraciones)."""
+    """Actualiza datos laborales del empleado (contrato, ARL, correo, etc.)."""
     datos = _datos_json()
-    id_empleado = datos.get('id_empleado')
-    if not id_empleado:
-        return jsonify({'error': 'Falta el identificador del empleado.'}), 422
-    if not modelo.obtener_empleado(id_empleado):
-        return jsonify({'error': 'El empleado no existe.'}), 404
+    try:
+        id_empleado = datos.get('id_empleado')
+        if not id_empleado:
+            return jsonify({'error': 'Falta el identificador del empleado.'}), 422
+        if not modelo.obtener_empleado(id_empleado):
+            return jsonify({'error': 'El empleado no existe.'}), 404
 
-    campos = {}
-    for clave in ('nombres', 'apellidos', 'cargo', 'email', 'telefono',
-                  'direccion', 'ciudad', 'centro_costo', 'banco',
-                  'cuenta_banco', 'tipo_contrato'):
-        if clave in datos:
-            campos[clave] = (datos.get(clave) or '').strip() or None
-    if 'salario_base' in datos:
-        salario = _a_float(datos.get('salario_base'))
-        if salario is None or salario <= 0:
-            return jsonify({'error': 'El salario base debe ser mayor a 0.'}), 422
-        campos['salario_base'] = salario
-    if 'auxilio_transporte' in datos:
-        campos['auxilio_transporte'] = _a_float(datos.get('auxilio_transporte'))
-    for clave in ('salario_integral', 'exonerado_salud', 'exonerado_parafiscales'):
-        if clave in datos:
-            campos[clave] = int(bool(datos.get(clave)))
-    for clave in ('riesgo_arl', 'dependientes'):
-        if clave in datos:
-            campos[clave] = int(datos.get(clave) or 0)
+        campos = {}
+        for clave in ('nombres', 'apellidos', 'cargo', 'email', 'telefono',
+                      'direccion', 'ciudad', 'centro_costo', 'banco',
+                      'cuenta_banco', 'tipo_contrato'):
+            if clave in datos:
+                campos[clave] = (datos.get(clave) or '').strip() or None
 
-    modelo.actualizar_empleado(id_empleado, **campos)
-    return jsonify({'mensaje': 'Empleado actualizado correctamente.'}), 200
+        correo = campos.get('email')
+        if correo and ('@' not in correo or '.' not in correo.split('@')[-1]):
+            return jsonify({'error': 'El correo electrónico no es válido.'}), 422
+
+        if 'salario_base' in datos:
+            salario = _a_float(datos.get('salario_base'))
+            if salario is None or salario <= 0:
+                return jsonify({'error': 'El salario base debe ser mayor a 0.'}), 422
+            campos['salario_base'] = salario
+        if 'auxilio_transporte' in datos:
+            campos['auxilio_transporte'] = _a_float(datos.get('auxilio_transporte'))
+        for clave in ('salario_integral', 'exonerado_salud', 'exonerado_parafiscales'):
+            if clave in datos:
+                campos[clave] = int(bool(datos.get(clave)))
+        for clave in ('riesgo_arl', 'dependientes'):
+            if clave in datos:
+                campos[clave] = int(datos.get(clave) or 0)
+
+        modelo.actualizar_empleado(id_empleado, **campos)
+        return jsonify({'mensaje': 'Empleado actualizado correctamente.'}), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_nomina(error)
 
 
 @nomina_bp.route('/empleados/eliminar', methods=['POST'])
@@ -318,7 +326,7 @@ def _error_nomina(error):
     if isinstance(error, pymysql.MySQLError):
         print(f"AVISO: error de base de datos en nómina: {error}")
         return jsonify({
-            'error': 'No se pudo consultar la base de datos de nómina.',
+            'error': f'No se pudo consultar la base de datos de nómina: {error}',
         }), 500
     return jsonify({'error': str(error)}), 400
 
@@ -446,6 +454,28 @@ def ver_colilla(id_periodo, id_empleado):
     return render_template('nomina/colilla.html', periodo=periodo, detalle=detalle)
 
 
+@nomina_bp.route('/periodos/<int:id_periodo>/enviar-colillas', methods=['POST'])
+@api_requerir_roles('Administrador', 'Recursos Humanos')
+def api_enviar_colillas(id_periodo):
+    """Envía la colilla de un empleado o de todo el periodo por correo."""
+    datos = _datos_json()
+    try:
+        resultado = colilla_correo.enviar_colillas_periodo(
+            id_periodo, datos.get('id_empleado')
+        )
+        total_enviados = len(resultado['enviados'])
+        total_errores = len(resultado['errores'])
+        mensaje = f"{total_enviados} colilla(s) enviada(s)."
+        if total_errores:
+            mensaje += f" {total_errores} con error."
+        return jsonify({'mensaje': mensaje, 'data': resultado}), 200
+    except ValueError as error:
+        return jsonify({'error': str(error)}), 400
+    except Exception as error:
+        print(f"AVISO: error al enviar colillas: {error}")
+        return jsonify({'error': 'No se pudieron enviar las colillas.'}), 500
+
+
 @nomina_bp.route('/novedades-nomina', methods=['GET'])
 @api_requerir_roles('Administrador', 'Recursos Humanos')
 def api_listar_novedades_nomina():
@@ -486,6 +516,34 @@ def api_crear_novedad_nomina():
             'mensaje': 'Novedad registrada correctamente.',
             'id_novedad_nomina': id_novedad,
         }), 200
+    except (ValueError, pymysql.MySQLError) as error:
+        return _error_nomina(error)
+
+
+@nomina_bp.route('/retroactivos-contrato', methods=['POST'])
+@api_requerir_roles('Administrador', 'Recursos Humanos')
+def api_crear_retroactivo_contrato():
+    """Calcula y registra un retroactivo por cambio de contrato/salario."""
+    datos = _datos_json()
+    banderas = {'1', 'true', 'si', 'sí', 'on', 'yes'}
+    actualizar = str(datos.get('actualizar_salario', False)).strip().lower() in banderas
+    try:
+        resultado = servicio.crear_retroactivo_contrato(
+            id_empleado=datos.get('id_empleado'),
+            fecha_efecto=datos.get('fecha_efecto'),
+            fecha_hasta=datos.get('fecha_hasta'),
+            salario_anterior=datos.get('salario_anterior'),
+            salario_nuevo=datos.get('salario_nuevo'),
+            fecha_registro=datos.get('fecha_registro'),
+            descripcion=datos.get('descripcion'),
+            actualizar_salario=actualizar,
+            id_usuario=session.get('usuario_id'),
+        )
+        mensaje = (
+            f"Retroactivo de ${resultado['total']:,.2f} registrado en "
+            f"{len(resultado['periodos'])} periodo(s)."
+        )
+        return jsonify({'mensaje': mensaje, 'data': resultado}), 200
     except (ValueError, pymysql.MySQLError) as error:
         return _error_nomina(error)
 

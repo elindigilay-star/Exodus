@@ -124,14 +124,6 @@ function renderBalance(data) {
 }
 
 document.addEventListener('DOMContentLoaded', cargarBalance);
-    // Aplicar color rojo a montos negativos
-    document.querySelectorAll('.monto').forEach(celda => {
-        const texto = celda.textContent.replace('$', '').replace(/,/g, '');
-        const valor = parseFloat(texto);
-        if (valor < 0) {
-            celda.classList.add('monto-negativo');
-        }
-    });
 </script>
 
 <style>

@@ -32,7 +32,8 @@ async function llamarApi(endpoint, opciones = {}) {
   const respuesta = await fetch(`${API}/${endpoint}`, opciones);
   const datos = await respuesta.json().catch(() => ({}));
   if (!respuesta.ok) {
-    throw new Error(datos.error || datos.mensaje || 'Ocurrió un error inesperado.');
+    const detalle = datos.error || datos.mensaje || respuesta.statusText;
+    throw new Error(detalle || `Ocurrió un error inesperado (HTTP ${respuesta.status}).`);
   }
   return datos;
 }
@@ -75,28 +76,34 @@ async function cargarEmpleados() {
     const empleados = datosDe(await llamarApi('empleados')) || [];
 
     if (empleados.length === 0) {
-      tabla.innerHTML = '<tr class="empty-row"><td colspan="9">Aún no hay empleados registrados.</td></tr>';
+      tabla.innerHTML = '<tr class="empty-row"><td colspan="10">Aún no hay empleados registrados.</td></tr>';
     } else {
       tabla.innerHTML = empleados.map((emp) => `
         <tr>
           <td>${escapar(emp.nombres)} ${escapar(emp.apellidos)}</td>
           <td>${escapar(emp.documento)}</td>
+          <td>${escapar(emp.email || '—')}</td>
           <td>${escapar(emp.cargo || '—')}</td>
           <td class="num">${formatoMoneda(emp.salario_base)}</td>
           <td>${escapar(emp.tipo_contrato || '—')}</td>
           <td>${escapar(emp.riesgo_arl || 1)}</td>
           <td>${escapar(emp.fecha_ingreso)}</td>
           <td><span class="badge ${String(emp.estado || '').toLowerCase()}">${escapar(emp.estado)}</span></td>
-          <td>${emp.estado === 'ACTIVO'
-            ? `<button class="link-danger" data-eliminar="${emp.id_empleado}">Retirar</button>`
-            : ''}</td>
+          <td>
+            <button class="link-approve" data-editar-correo="${emp.id_empleado}"
+                    data-correo="${escapar(emp.email || '')}"
+                    title="Actualizar correo para envío de colillas">Correo</button>
+            ${emp.estado === 'ACTIVO'
+              ? `<button class="link-danger" data-eliminar="${emp.id_empleado}">Retirar</button>`
+              : ''}
+          </td>
         </tr>
       `).join('');
     }
 
     llenarSelectEmpleados(empleados.filter((e) => e.estado === 'ACTIVO'));
   } catch (err) {
-    tabla.innerHTML = `<tr class="empty-row"><td colspan="9">${escapar(err.message)}</td></tr>`;
+    tabla.innerHTML = `<tr class="empty-row"><td colspan="10">${escapar(err.message)}</td></tr>`;
   }
 }
 
@@ -105,7 +112,7 @@ function llenarSelectEmpleados(activos) {
     .map((e) => `<option value="${e.id_empleado}">${escapar(e.nombres)} ${escapar(e.apellidos)} — ${escapar(e.documento)}</option>`)
     .join('');
 
-  ['nom-empleado', 'ext-empleado', 'nov-empleado'].forEach((id) => {
+  ['nom-empleado', 'ext-empleado', 'retro-empleado', 'nov-empleado'].forEach((id) => {
     const select = document.getElementById(id);
     if (select) select.innerHTML = opciones || '<option value="">No hay empleados activos</option>';
   });
@@ -130,6 +137,31 @@ document.getElementById('form-empleado').addEventListener('submit', async (event
 });
 
 document.getElementById('tabla-empleados').addEventListener('click', async (evento) => {
+  const idCorreo = evento.target.dataset.editarCorreo;
+  if (idCorreo) {
+    const correo = window.prompt(
+      'Correo electrónico para enviar la colilla:',
+      evento.target.dataset.correo || ''
+    );
+    if (correo === null) return;
+    const valor = correo.trim();
+    if (valor && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)) {
+      mostrarMensaje('msg-empleado', 'Escribe un correo electrónico válido o déjalo vacío.', 'error');
+      return;
+    }
+    try {
+      await post('empleados/actualizar', {
+        id_empleado: idCorreo,
+        email: valor || null,
+      });
+      mostrarMensaje('msg-empleado', 'Correo actualizado correctamente.', 'ok');
+      cargarEmpleados();
+    } catch (err) {
+      mostrarMensaje('msg-empleado', err.message, 'error');
+    }
+    return;
+  }
+
   const id = evento.target.dataset.eliminar;
   if (!id) return;
 
@@ -236,6 +268,7 @@ async function verPeriodo(idPeriodo) {
       <tr>
         <td>${escapar(d.empleado)}</td>
         <td>${escapar(d.documento)}</td>
+        <td>${escapar(d.email || '—')}</td>
         <td class="num">${formatoMoneda(d.total_devengado)}</td>
         <td class="num">${formatoMoneda(d.ibc)}</td>
         <td class="num">${formatoMoneda(d.total_deducciones)}</td>
@@ -243,6 +276,9 @@ async function verPeriodo(idPeriodo) {
         <td>
           <a class="link-approve" target="_blank"
              href="${API}/periodos/${periodo.id_periodo}/colilla/${d.id_empleado}">Colilla</a>
+          <button type="button" class="link-approve btn-enviar-colilla"
+                  data-id-empleado="${Number(d.id_empleado)}"
+                  title="Enviar colilla por correo">Enviar</button>
         </td>
       </tr>
     `).join('');
@@ -261,6 +297,7 @@ async function verPeriodo(idPeriodo) {
             <tr>
               <th>Empleado</th>
               <th>Documento</th>
+              <th>Correo</th>
               <th class="num">Devengado</th>
               <th class="num">IBC</th>
               <th class="num">Deducciones</th>
@@ -268,14 +305,56 @@ async function verPeriodo(idPeriodo) {
               <th></th>
             </tr>
           </thead>
-          <tbody>${filas || '<tr class="empty-row"><td colspan="7">Sin empleados.</td></tr>'}</tbody>
+          <tbody>${filas || '<tr class="empty-row"><td colspan="8">Sin empleados.</td></tr>'}</tbody>
         </table>
       </div>
     `;
+
+    const botonTodas = document.getElementById('btn-enviar-todas');
+    if (botonTodas) botonTodas.dataset.idPeriodo = periodo.id_periodo;
+
+    contenedor.querySelectorAll('.btn-enviar-colilla').forEach((boton) => {
+      boton.addEventListener('click', () => enviarColillas(
+        Number(periodo.id_periodo), Number(boton.dataset.idEmpleado), boton
+      ));
+    });
+
     panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     contenedor.innerHTML = `<p style="color:#B42318;">${escapar(err.message)}</p>`;
   }
+}
+
+async function enviarColillas(idPeriodo, idEmpleado = null, boton = null) {
+  const destino = idEmpleado ? 'la colilla de este empleado' : 'todas las colillas del periodo';
+  if (!window.confirm(`¿Enviar ${destino} por correo?`)) return;
+  if (boton) boton.disabled = true;
+
+  try {
+    const resultado = datosDe(await post(`periodos/${idPeriodo}/enviar-colillas`, {
+      id_empleado: idEmpleado,
+    }));
+    const enviados = (resultado.enviados || []).length;
+    const errores = resultado.errores || [];
+    let texto = `${enviados} colilla(s) enviada(s).`;
+    if (errores.length) {
+      texto += ` ${errores.length} con error: ` + errores
+        .map((e) => `${e.empleado || 'Empleado'}: ${e.motivo}`)
+        .join('; ');
+    }
+    mostrarMensaje('msg-envio-colillas', texto, errores.length ? 'error' : 'ok');
+  } catch (err) {
+    mostrarMensaje('msg-envio-colillas', err.message, 'error');
+  } finally {
+    if (boton) boton.disabled = false;
+  }
+}
+
+const botonEnviarTodas = document.getElementById('btn-enviar-todas');
+if (botonEnviarTodas) {
+  botonEnviarTodas.addEventListener('click', () => enviarColillas(
+    Number(botonEnviarTodas.dataset.idPeriodo), null, botonEnviarTodas
+  ));
 }
 
 // ---------------------------------------------------------------
@@ -287,11 +366,12 @@ async function cargarConceptos() {
   try {
     conceptosNomina = datosDe(await llamarApi('conceptos')) || [];
     const select = document.getElementById('ext-concepto');
-    const automaticos = new Set([
+    const calculados = new Set([
       'SALARIO', 'AUX_TRANSPORTE', 'SALUD_EMPLEADO', 'PENSION_EMPLEADO', 'FSP',
+      'RETROACTIVO',
     ]);
     const disponibles = conceptosNomina.filter(
-      (c) => ['DEVENGADO', 'DEDUCCION'].includes(c.tipo) && !automaticos.has(c.codigo)
+      (c) => ['DEVENGADO', 'DEDUCCION'].includes(c.tipo) && !calculados.has(c.codigo)
     );
     select.innerHTML = disponibles.map((c) => `
       <option value="${escapar(c.codigo)}" data-tipo="${escapar(c.tipo)}">${escapar(c.codigo)} — ${escapar(c.nombre)}</option>
@@ -314,6 +394,30 @@ document.getElementById('form-extra').addEventListener('submit', async (evento) 
     cargarExtras();
   } catch (err) {
     mostrarMensaje('msg-extra', err.message, 'error');
+  }
+});
+
+document.getElementById('form-retroactivo').addEventListener('submit', async (evento) => {
+  evento.preventDefault();
+  const form = evento.target;
+  const datos = Object.fromEntries(new FormData(form).entries());
+  datos.actualizar_salario = form.querySelector('[name="actualizar_salario"]').checked;
+
+  try {
+    const resultado = datosDe(await post('retroactivos-contrato', datos));
+    const periodos = (resultado.periodos || []).length;
+    mostrarMensaje(
+      'msg-retroactivo',
+      `Retroactivo de ${formatoMoneda(resultado.total)} registrado en ${periodos} periodo(s).`,
+      'ok'
+    );
+    form.reset();
+    document.getElementById('retro-registro').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('retro-actualizar').checked = true;
+    cargarEmpleados();
+    cargarExtras();
+  } catch (err) {
+    mostrarMensaje('msg-retroactivo', err.message, 'error');
   }
 });
 
@@ -465,6 +569,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const primerDia = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
   document.getElementById('per-inicio').value = primerDia.toISOString().slice(0, 10);
   document.getElementById('per-fin').value = hoy.toISOString().slice(0, 10);
+  document.getElementById('retro-efecto').value = primerDia.toISOString().slice(0, 10);
+  document.getElementById('retro-hasta').value = hoy.toISOString().slice(0, 10);
+  document.getElementById('retro-registro').value = hoy.toISOString().slice(0, 10);
 
   cargarEmpleados();
   cargarPeriodos();

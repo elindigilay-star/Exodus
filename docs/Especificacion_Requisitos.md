@@ -111,6 +111,8 @@ Desarrollar una **aplicación web** que permita a las PYMES gestionar de manera 
 | RF-24 | Liquidar periodos de nómina | Calcula el periodo completo con IBC, horas extras, deducciones, aportes y provisiones | OB-11, OB-12, OB-06 |
 | RF-25 | Generar colilla y comprobante de nómina | Genera la colilla de pago y el comprobante contable del periodo | OB-12, OB-14, OB-15 |
 | RF-26 | Gestionar parámetros legales de nómina | Permite administrar SMMLV, auxilio, UVT, tasas y topes usados en el cálculo | OB-04, OB-06, OB-12 |
+| RF-28 | Enviar colillas de pago por correo | Envía la colilla de un empleado o de un periodo completo con PDF adjunto | OB-11, OB-12 |
+| RF-29 | Calcular retroactivo por contrato | Calcula la diferencia de salario en periodos ya liquidados y la registra como novedad | OB-11, OB-12, OB-06 |
 | **Módulo de Contabilidad** | | | |
 | RF-10 | Generar estado de resultados | Consolida datos financieros del sistema | OB-15, OB-14 |
 | RF-11 | Registrar gastos deducibles | Permite registrar egresos manuales | OB-14 |
@@ -120,6 +122,7 @@ Desarrollar una **aplicación web** que permita a las PYMES gestionar de manera 
 | RF-21 | Gestionar plan único de cuentas | Consulta, busca y crea cuentas del PUC con su naturaleza y nivel | OB-05, OB-15 |
 | RF-22 | Registrar comprobantes contables | Registra partidas dobles balanceadas, las consulta y las anula | OB-14, OB-15 |
 | RF-23 | Consultar libro mayor y balance de prueba | Genera movimientos por cuenta, saldos corridos y verificación de la partida doble | OB-14, OB-15 |
+| RF-27 | Gestionar terceros | Crea, edita, desactiva y reactiva clientes y proveedores vinculados a comprobantes | OB-14, OB-15 |
 | **Módulo de Configuración** | | | |
 | RF-15 | Gestionar etiquetas | Permite crear, editar y eliminar etiquetas | OB-04, OB-05 |
 | RF-16 | Ajustar parámetros | Permite modificar valores legales y contables a través de etiquetas. | OB-04, OB-06 |
@@ -1250,6 +1253,115 @@ Los requisitos asociados fueron redefinidos como requisitos de información (RI)
 | **Urgencia** | Inmediata |
 | **Comentarios** | Los cambios no deben alterar periodos ya liquidados o contabilizados. |
 
+#### RF-27 — Gestionar Terceros
+
+| Campo | Valor |
+| --- | --- |
+| **Versión** | Versión 1.0 |
+| **Autores** | Jesús Daniel Pérez Berrocal |
+| **Objetivos asociados** | OB-14 Consolidar información contable; OB-15 Generar reportes financieros |
+| **Requisitos asociados** | RF-22 Registrar comprobantes contables; RF-23 Consultar libro mayor y balance de prueba; RNF-17 Trazabilidad contable |
+| **Descripción** | El sistema permitirá crear, consultar, editar y dar de baja lógica a los terceros (clientes, proveedores y otras contrapartes), y vincularlos a los comprobantes y al libro auxiliar. |
+| **Precondición** | El usuario debe tener rol Administrador o Contador. |
+
+**Secuencia normal**
+
+| Paso | Acción |
+| --- | --- |
+| 1 | El usuario accede a "Terceros". |
+| 2 | El sistema muestra los terceros registrados con su documento, nombre y estado. |
+| 3 | El usuario diligencia el tipo y número de documento, nombre y datos de contacto. |
+| 4 | El sistema valida los campos y la unicidad del documento, y guarda el tercero. |
+| 5 | El usuario puede editar un tercero, desactivarlo o reactivarlo. |
+| 6 | El tercero activo queda disponible al crear comprobantes y como filtro del libro mayor. |
+
+**Excepción**
+
+| Paso | Acción |
+| --- | --- |
+| 4 | Si faltan datos obligatorios o el tipo de documento no es válido, el sistema muestra error. |
+| 4 | Si ya existe otro tercero con el mismo tipo y número de documento, el sistema rechaza el registro. |
+| 5 | Si el tercero no existe, el sistema muestra "Tercero no encontrado". |
+
+| Campo | Valor |
+| --- | --- |
+| **Postcondición** | El tercero queda disponible para la trazabilidad de los comprobantes. |
+| **Importancia** | Media |
+| **Urgencia** | Inmediata |
+| **Comentarios** | La baja es lógica: desactivar un tercero no elimina los comprobantes ni el historial asociado. |
+
+#### RF-28 — Enviar Colillas de Pago por Correo
+
+| Campo | Valor |
+| --- | --- |
+| **Versión** | Versión 1.0 |
+| **Autores** | Jesús Daniel Pérez Berrocal |
+| **Objetivos asociados** | OB-11 Gestión de empleados; OB-12 Cálculo de nómina |
+| **Requisitos asociados** | RF-25 Generar colilla y comprobante de nómina; RNF-17 Trazabilidad contable |
+| **Descripción** | Permite enviar la colilla de pago de un empleado o de todo un periodo al correo registrado en su hoja de vida. Cada mensaje incluye el detalle en HTML y la colilla en PDF adjunta. |
+| **Precondición** | El periodo debe estar liquidado, el empleado debe tener correo válido y el servidor SMTP debe estar configurado. |
+
+**Secuencia normal**
+
+| Paso | Acción |
+| --- | --- |
+| 1 | El usuario abre el detalle de un periodo liquidado. |
+| 2 | El usuario selecciona "Enviar" en un empleado o "Enviar colillas por correo". |
+| 3 | El sistema confirma la acción. |
+| 4 | El sistema genera el cuerpo HTML y el PDF de cada colilla. |
+| 5 | El sistema envía los correos y muestra cuáles fueron enviados y cuáles fallaron. |
+
+**Excepción**
+
+| Paso | Acción |
+| --- | --- |
+| 4 | Si SMTP no está configurado, el sistema muestra la variable de entorno faltante. |
+| 4 | Si el empleado no tiene correo o es inválido, se reporta ese caso y se continúa con los demás. |
+| 4 | Si el servidor SMTP rechaza el envío, se reporta el motivo por empleado. |
+
+| Campo | Valor |
+| --- | --- |
+| **Postcondición** | Los empleados seleccionados reciben su colilla por correo. |
+| **Importancia** | Media |
+| **Urgencia** | Inmediata |
+| **Comentarios** | La configuración SMTP se lee de variables de entorno para no almacenar credenciales en la base de datos. |
+
+#### RF-29 — Calcular Retroactivo por Contrato
+
+| Campo | Valor |
+| --- | --- |
+| **Versión** | Versión 1.0 |
+| **Autores** | Jesús Daniel Pérez Berrocal |
+| **Objetivos asociados** | OB-11 Gestión de empleados; OB-12 Cálculo de nómina; OB-06 Cumplimiento legal |
+| **Requisitos asociados** | RF-24 Liquidar periodos de nómina; RF-25 Generar colilla y comprobante de nómina |
+| **Descripción** | Permite registrar un cambio de salario por contrato con fecha efectiva y calcular automáticamente la diferencia frente a los periodos ya liquidados. El valor se registra como novedad DEVENGADO (concepto `RETROACTIVO`), afecta IBC y retención, y se refleja en el comprobante contable del periodo en que se paga. |
+| **Precondición** | El empleado debe estar activo, el salario nuevo debe ser mayor al anterior y debe existir al menos un periodo liquidado en el rango indicado. |
+
+**Secuencia normal**
+
+| Paso | Acción |
+| --- | --- |
+| 1 | El usuario abre "Horas extras y deducciones". |
+| 2 | El usuario diligencia empleado, fecha efectiva, fecha final, salario anterior y salario nuevo. |
+| 3 | El sistema calcula la diferencia diaria y la aplica a los días de cada periodo liquidado en el rango (máximo 30 por periodo). |
+| 4 | El sistema crea la novedad `RETROACTIVO` fechada en el periodo abierto y, si se solicita, actualiza el salario del empleado. |
+| 5 | Al contabilizar el periodo, el sistema genera el asiento contable con la cuenta del concepto. |
+
+**Excepción**
+
+| Paso | Acción |
+| --- | --- |
+| 3 | Si no hay periodos liquidados en el rango, el sistema informa que no hay retroactivo a calcular. |
+| 3 | Si el salario nuevo no es mayor al anterior, el sistema rechaza la solicitud. |
+| 4 | Si el concepto no existe en una base antigua, el sistema lo crea automáticamente antes de registrar la novedad. |
+
+| Campo | Valor |
+| --- | --- |
+| **Postcondición** | La novedad de retroactivo queda disponible para la siguiente liquidación y su asiento contable se genera al contabilizar el periodo. |
+| **Importancia** | Media |
+| **Urgencia** | Inmediata |
+| **Comentarios** | El cálculo usa el convenio de 30 días por mes del motor de nómina, igual que salario y prestaciones. |
+
 ---
 
 ## 8. Diagramas UML
@@ -1342,6 +1454,24 @@ Los requisitos asociados fueron redefinidos como requisitos de información (RI)
 - Diagrama de Componentes 14
 - Diagrama de Entidad/Relación 14
 
+#### 8.2.8 Requisito Funcional – 28 (Enviar Colillas de Pago por Correo)
+- Diagrama de Actividades 28
+- Diagrama de Estados 28
+- Diagrama de Comunicación 28
+- Diagrama de Casos de Uso 28
+- Diagrama de Secuencia 28
+- Diagrama de Componentes 15
+- Diagrama de Entidad/Relación 15
+
+#### 8.2.9 Requisito Funcional – 29 (Calcular Retroactivo por Contrato)
+- Diagrama de Actividades 29
+- Diagrama de Estados 29
+- Diagrama de Comunicación 29
+- Diagrama de Casos de Uso 29
+- Diagrama de Secuencia 29
+- Diagrama de Componentes 16
+- Diagrama de Entidad/Relación 16
+
 ### 8.3 Módulo de Contabilidad
 
 #### 8.3.1 Requisito Funcional – 10 (Generar Estado de Resultados)
@@ -1411,6 +1541,14 @@ Los requisitos asociados fueron redefinidos como requisitos de información (RI)
 - Diagrama de Secuencia 23
 - Diagrama de Componentes 17
 - Diagrama de Entidad/Relación 17
+
+#### 8.3.9 Requisito Funcional – 27 (Gestionar Terceros)
+- Diagrama de Actividades 27
+- Diagrama de Estados 27
+- Diagrama de Casos de Uso 27
+- Diagrama de Secuencia 27
+- Diagrama de Componentes 18
+- Diagrama de Entidad/Relación 18
 
 ### 8.4 Módulo de Configuración
 

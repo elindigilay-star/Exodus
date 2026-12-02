@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Colilla de pago</title>
+</head>
+<body style="margin:0;padding:24px;background:#F4F6F9;font-family:Arial,Helvetica,sans-serif;color:#0F1B2D;">
+    <div style="max-width:680px;margin:0 auto;background:#FFFFFF;border:1px solid #D9E0E8;border-radius:10px;padding:28px;">
+        <div style="border-bottom:2px solid #0F1B2D;padding-bottom:14px;margin-bottom:18px;">
+            <h1 style="font-size:20px;margin:0 0 4px;">EXODUS Contable</h1>
+            <p style="margin:0;font-size:13px;color:#52627A;">Comprobante de pago de nómina</p>
+            <p style="margin:8px 0 0;font-size:13px;">
+                <strong>{{ periodo.nombre or 'Nómina' }}</strong><br>
+                {{ periodo.fecha_inicio }} a {{ periodo.fecha_fin }}<br>
+                Estado: {{ periodo.estado }}
+            </p>
+        </div>
+
+        <p style="font-size:14px;margin:0 0 14px;">
+            Estimado(a) <strong>{{ detalle.empleado }}</strong>, adjunto encontrarás tu colilla de pago
+            correspondiente al periodo indicado.
+        </p>
+
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:18px;">
+            <tr>
+                <td style="padding:6px 0;border-bottom:1px dotted #D9E0E8;color:#52627A;">Documento</td>
+                <td style="padding:6px 0;border-bottom:1px dotted #D9E0E8;text-align:right;"><strong>{{ detalle.documento or '—' }}</strong></td>
+            </tr>
+            <tr>
+                <td style="padding:6px 0;border-bottom:1px dotted #D9E0E8;color:#52627A;">Cargo</td>
+                <td style="padding:6px 0;border-bottom:1px dotted #D9E0E8;text-align:right;"><strong>{{ detalle.cargo or '—' }}</strong></td>
+            </tr>
+            <tr>
+                <td style="padding:6px 0;border-bottom:1px dotted #D9E0E8;color:#52627A;">Días laborados</td>
+                <td style="padding:6px 0;border-bottom:1px dotted #D9E0E8;text-align:right;"><strong>{{ detalle.dias_laborados }}</strong></td>
+            </tr>
+            <tr>
+                <td style="padding:6px 0;border-bottom:1px dotted #D9E0E8;color:#52627A;">Salario base</td>
+                <td style="padding:6px 0;border-bottom:1px dotted #D9E0E8;text-align:right;"><strong>${{ "{:,.2f}".format(detalle.salario_base or 0) }}</strong></td>
+            </tr>
+            <tr>
+                <td style="padding:6px 0;border-bottom:1px dotted #D9E0E8;color:#52627A;">IBC</td>
+                <td style="padding:6px 0;border-bottom:1px dotted #D9E0E8;text-align:right;"><strong>${{ "{:,.2f}".format(detalle.ibc or 0) }}</strong></td>
+            </tr>
+        </table>
+
+        {% set devengados = detalle.conceptos | selectattr('tipo', 'equalto', 'DEVENGADO') | list %}
+        {% set deducciones = detalle.conceptos | selectattr('tipo', 'equalto', 'DEDUCCION') | list %}
+        {% set aportes = detalle.conceptos | selectattr('tipo', 'equalto', 'APORTE_PATRONAL') | list %}
+        {% set provisiones = detalle.conceptos | selectattr('tipo', 'equalto', 'PROVISION') | list %}
+
+        <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#52627A;margin:22px 0 8px;">Devengado</h2>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+            <thead>
+                <tr>
+                    <th style="text-align:left;border-bottom:1px solid #D9E0E8;padding:6px 8px;">Concepto</th>
+                    <th style="text-align:right;border-bottom:1px solid #D9E0E8;padding:6px 8px;">Valor</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for linea in devengados %}
+                <tr>
+                    <td style="padding:6px 8px;border-bottom:1px solid #EEF1F5;">{{ linea.nombre }}</td>
+                    <td style="padding:6px 8px;border-bottom:1px solid #EEF1F5;text-align:right;">${{ "{:,.2f}".format(linea.valor or 0) }}</td>
+                </tr>
+                {% endfor %}
+                <tr style="font-weight:700;background:#E8F0FA;">
+                    <td style="padding:6px 8px;">Total devengado</td>
+                    <td style="padding:6px 8px;text-align:right;">${{ "{:,.2f}".format(detalle.total_devengado or 0) }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#52627A;margin:22px 0 8px;">Deducciones</h2>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+            <thead>
+                <tr>
+                    <th style="text-align:left;border-bottom:1px solid #D9E0E8;padding:6px 8px;">Concepto</th>
+                    <th style="text-align:right;border-bottom:1px solid #D9E0E8;padding:6px 8px;">Valor</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for linea in deducciones %}
+                <tr>
+                    <td style="padding:6px 8px;border-bottom:1px solid #EEF1F5;">{{ linea.nombre }}</td>
+                    <td style="padding:6px 8px;border-bottom:1px solid #EEF1F5;text-align:right;">${{ "{:,.2f}".format(linea.valor or 0) }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="2" style="padding:6px 8px;border-bottom:1px solid #EEF1F5;">Sin deducciones.</td>
+                </tr>
+                {% endfor %}
+                <tr style="font-weight:700;background:#E8F0FA;">
+                    <td style="padding:6px 8px;">Total deducciones</td>
+                    <td style="padding:6px 8px;text-align:right;">${{ "{:,.2f}".format(detalle.total_deducciones or 0) }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <table style="width:100%;border-collapse:collapse;font-size:15px;margin-top:16px;">
+            <tr style="font-weight:700;background:#E8F0FA;">
+                <td style="padding:10px 8px;">NETO A PAGAR</td>
+                <td style="padding:10px 8px;text-align:right;">${{ "{:,.2f}".format(detalle.neto_pagar or 0) }}</td>
+            </tr>
+        </table>
+
+        {% if aportes or provisiones %}
+        <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#52627A;margin:22px 0 8px;">
+            Aportes del empleador y provisiones
+        </h2>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+            <thead>
+                <tr>
+                    <th style="text-align:left;border-bottom:1px solid #D9E0E8;padding:6px 8px;">Concepto</th>
+                    <th style="text-align:right;border-bottom:1px solid #D9E0E8;padding:6px 8px;">Valor</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for linea in aportes + provisiones %}
+                <tr>
+                    <td style="padding:6px 8px;border-bottom:1px solid #EEF1F5;">{{ linea.nombre }}</td>
+                    <td style="padding:6px 8px;border-bottom:1px solid #EEF1F5;text-align:right;">${{ "{:,.2f}".format(linea.valor or 0) }}</td>
+                </tr>
+                {% endfor %}
+                <tr style="font-weight:700;background:#E8F0FA;">
+                    <td style="padding:6px 8px;">Total costo patronal</td>
+                    <td style="padding:6px 8px;text-align:right;">
+                        ${{ "{:,.2f}".format((detalle.total_aportes or 0) + (detalle.total_provisiones or 0)) }}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        {% endif %}
+
+        <p style="font-size:12px;color:#52627A;margin-top:26px;border-top:1px solid #D9E0E8;padding-top:12px;">
+            Este correo fue generado automáticamente por EXODUS Contable. La colilla también se adjunta en PDF.
+            Si tienes alguna duda, comunícate con el área de Recursos Humanos.
+        </p>
+    </div>
+</body>
+</html>
