@@ -18,10 +18,11 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from config import SMTP_CONFIG
+from config import smtp_config
 from . import servicio
 
 CORREO_VALIDO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+PASSWORD_GMAIL = re.compile(r"^[A-Za-z]{16}$")
 MODOS_SEGURIDAD = {"starttls", "ssl", "none"}
 
 
@@ -60,7 +61,7 @@ def _motivo_error(error):
 
 
 def _validar_config():
-    cfg = SMTP_CONFIG
+    cfg = smtp_config()
     if not cfg["host"]:
         raise ValueError(
             "El correo no está configurado. Define EXODUS_SMTP_HOST (y, si aplica, "
@@ -74,10 +75,24 @@ def _validar_config():
         raise ValueError(
             "Define EXODUS_SMTP_FROM o EXODUS_SMTP_USER para el remitente."
         )
+    if cfg["user"] and not cfg["password"]:
+        raise ValueError(
+            "Falta la contraseña de aplicación de Gmail. Escríbela en el "
+            "archivo .env del proyecto (línea EXODUS_SMTP_PASSWORD)."
+        )
+    if cfg["user"] and "gmail" in cfg["host"].lower():
+        clave = cfg["password"]
+        if len(clave) != 16 or not PASSWORD_GMAIL.match(clave):
+            raise ValueError(
+                "La contraseña de aplicación de Gmail no es válida. Debe tener "
+                "16 letras (a-z) sin tildes ni otros caracteres. Genera una "
+                "nueva en https://myaccount.google.com/apppasswords y "
+                "escríbela con configurar_gmail.bat."
+            )
 
 
 def _conectar_smtp():
-    cfg = SMTP_CONFIG
+    cfg = smtp_config()
     if cfg["security"] == "ssl":
         cliente = smtplib.SMTP_SSL(
             cfg["host"], cfg["port"], timeout=cfg["timeout"]
@@ -237,7 +252,7 @@ def _construir_mensaje(periodo, detalle, destinatario):
 
     mensaje = EmailMessage()
     mensaje["Subject"] = asunto
-    mensaje["From"] = formataddr(("EXODUS Contable", SMTP_CONFIG["from"]))
+    mensaje["From"] = formataddr(("EXODUS Contable", smtp_config()["from"]))
     mensaje["To"] = destinatario
     mensaje.set_content(cuerpo_texto)
     mensaje.add_alternative(cuerpo_html, subtype="html")

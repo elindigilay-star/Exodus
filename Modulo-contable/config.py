@@ -27,11 +27,60 @@ Los valores se pueden cambiar sin tocar el código con variables de entorno:
 """
 
 import os
+import re
 import secrets
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INSTANCE_DIR = os.environ.get("EXODUS_INSTANCE_DIR") or os.path.join(BASE_DIR, "instance")
 RUTA_SECRET_KEY = os.path.join(INSTANCE_DIR, "secret_key")
+
+
+def _leer_env():
+    """Devuelve las variables del archivo .env de la raíz del proyecto.
+
+    No modifica ``os.environ``; sirve para poder releer el archivo cuando se
+    edita (por ejemplo, al corregir la contraseña de correo).
+    """
+    ruta = os.path.join(os.path.dirname(BASE_DIR), ".env")
+    datos = {}
+    if not os.path.exists(ruta):
+        return datos
+    try:
+        with open(ruta, encoding="utf-8") as archivo:
+            for linea in archivo:
+                linea = linea.strip()
+                if not linea or linea.startswith("#") or "=" not in linea:
+                    continue
+                clave, valor = linea.split("=", 1)
+                clave = clave.strip()
+                valor = valor.strip().strip('"').strip("'")
+                if clave:
+                    datos[clave] = valor
+    except OSError:
+        # Si el archivo no se puede leer, se usan solo las variables de Windows.
+        pass
+    return datos
+
+
+# Claves que llegaron desde el .env en el arranque. Las variables definidas
+# directamente en Windows no se incluyen aquí y por eso tienen prioridad.
+_ENV_ARCHIVO = set()
+
+
+def _cargar_env():
+    """Carga variables desde el archivo .env de la raíz del proyecto.
+
+    Se usa ``setdefault`` para que una variable definida en Windows tenga
+    prioridad. Así la app funciona igual desde PowerShell, CMD o el .bat.
+    """
+    datos = _leer_env()
+    for clave, valor in datos.items():
+        if clave not in os.environ:
+            os.environ[clave] = valor
+            _ENV_ARCHIVO.add(clave)
+
+
+_cargar_env()
 
 
 def _booleano(nombre, defecto=False):
@@ -87,23 +136,46 @@ PORT = int(os.environ.get("EXODUS_PORT", "5000"))
 DEMO = _booleano("EXODUS_DEMO", True)
 
 # Correo saliente para colillas de nómina. Si no hay HOST, el módulo avisa
-# al usuario en lugar de intentar enviar.
-SMTP_HOST = os.environ.get("EXODUS_SMTP_HOST", "").strip()
-SMTP_PORT = int(os.environ.get("EXODUS_SMTP_PORT", "587"))
-SMTP_USER = os.environ.get("EXODUS_SMTP_USER", "").strip()
-# Gmail muestra la contraseña de aplicación en grupos de 4 caracteres; se
-# accepta con o sin espacios para evitar errores al copiarla.
-SMTP_PASSWORD = os.environ.get("EXODUS_SMTP_PASSWORD", "").replace(" ", "")
-SMTP_FROM = os.environ.get("EXODUS_SMTP_FROM", "").strip() or SMTP_USER
-SMTP_SECURITY = os.environ.get("EXODUS_SMTP_SECURITY", "starttls").strip().lower()
-SMTP_TIMEOUT = int(os.environ.get("EXODUS_SMTP_TIMEOUT", "15"))
+# al usuario en lugar de intentar enviar. La configuración se resuelve en
+# smtp_config() para poder releer el .env sin reiniciar la aplicación.
 
-SMTP_CONFIG = {
-    "host": SMTP_HOST,
-    "port": SMTP_PORT,
-    "user": SMTP_USER,
-    "password": SMTP_PASSWORD,
-    "from": SMTP_FROM,
-    "security": SMTP_SECURITY,
-    "timeout": SMTP_TIMEOUT,
-}
+def _valor_env(nombre, archivo, defecto=""):
+    """Resuelve una variable: Windows manda, salvo que venga del propio .env.
+
+    Si el valor se cargó desde .env en el arranque, se prefiere el contenido
+    actual del archivo para que una corrección se aplique sin reiniciar.
+    """
+    if nombre in _ENV_ARCHIVO or nombre not in os.environ:
+        return archivo.get(nombre, os.environ.get(nombre, defecto))
+    return os.environ.get(nombre, defecto)
+
+
+def smtp_config():
+    """Configuración SMTP actual, releyendo el archivo .env en cada llamada."""
+    archivo = _leer_env()
+
+    def entero(nombre, defecto):
+        try:
+            return int(_valor_env(nombre, archivo, str(defecto)))
+        except (TypeError, ValueError):
+            return defecto
+
+    host = _valor_env("EXODUS_SMTP_HOST", archivo).strip()
+    usuario = _valor_env("EXODUS_SMTP_USER", archivo).strip()
+    # Gmail muestra la contraseña de aplicación en grupos de 4 caracteres; se
+    # acepta con o sin espacios (o saltos de línea) para evitar errores al copiarla.
+    clave = re.sub(r"\s+", "", _valor_env("EXODUS_SMTP_PASSWORD", archivo))
+    remitente = _valor_env("EXODUS_SMTP_FROM", archivo).strip() or usuario
+    return {
+        "host": host,
+        "port": entero("EXODUS_SMTP_PORT", 587),
+        "user": usuario,
+        "password": clave,
+        "from": remitente,
+        "security": _valor_env("EXODUS_SMTP_SECURITY", archivo, "starttls").strip().lower(),
+        "timeout": entero("EXODUS_SMTP_TIMEOUT", 15),
+    }
+
+
+# Instantánea al arrancar; el envío de correo usa smtp_config() para releer .env.
+SMTP_CONFIG = smtp_config()
