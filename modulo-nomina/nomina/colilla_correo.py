@@ -18,7 +18,7 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from config import SMTP_CONFIG
+from config import smtp_config
 from . import servicio
 
 CORREO_VALIDO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -60,7 +60,7 @@ def _motivo_error(error):
 
 
 def _validar_config():
-    cfg = SMTP_CONFIG
+    cfg = smtp_config()
     if not cfg["host"]:
         raise ValueError(
             "El correo no está configurado. Define EXODUS_SMTP_HOST (y, si aplica, "
@@ -77,7 +77,7 @@ def _validar_config():
 
 
 def _conectar_smtp():
-    cfg = SMTP_CONFIG
+    cfg = smtp_config()
     if cfg["security"] == "ssl":
         cliente = smtplib.SMTP_SSL(
             cfg["host"], cfg["port"], timeout=cfg["timeout"]
@@ -237,7 +237,7 @@ def _construir_mensaje(periodo, detalle, destinatario):
 
     mensaje = EmailMessage()
     mensaje["Subject"] = asunto
-    mensaje["From"] = formataddr(("EXODUS Contable", SMTP_CONFIG["from"]))
+    mensaje["From"] = formataddr(("EXODUS Contable", smtp_config()["from"]))
     mensaje["To"] = destinatario
     mensaje.set_content(cuerpo_texto)
     mensaje.add_alternative(cuerpo_html, subtype="html")
