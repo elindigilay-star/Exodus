@@ -62,7 +62,7 @@
                 <td style="padding-left: 30px;">Utilidad del Ejercicio</td>
                 <td class="monto">${{ "{:,.2f}".format(data.patrimonio.utilidad_ejercicio) }}</td>
             </tr>
-            <tr class="total-destacado">
+            <tr class="total-destacado {{ 'total-negativo' if data.patrimonio.total_patrimonio|round(2) < 0 else '' }}">
                 <td>Total Patrimonio</td>
                 <td class="monto">${{ "{:,.2f}".format(data.patrimonio.total_patrimonio) }}</td>
             </tr>

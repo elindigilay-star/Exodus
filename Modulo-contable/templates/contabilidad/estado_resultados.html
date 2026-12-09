@@ -51,7 +51,7 @@
                 <td>Pérdidas de Inventario (mermas y ajustes)</td>
                 <td class="monto">${{ "{:,.2f}".format(data.desglose_gastos.perdidas_inventario) }}</td>
             </tr>
-            <tr class="total-destacado">
+            <tr class="total-destacado {{ 'total-negativo' if data.utilidad_neta|round(2) < 0 else '' }}">
                 <td>UTILIDAD NETA DEL EJERCICIO</td>
                 <td class="monto">${{ "{:,.2f}".format(data.utilidad_neta) }}</td>
             </tr>

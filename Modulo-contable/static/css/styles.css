@@ -293,6 +293,16 @@ td {
     font-size: 1.15rem;
 }
 
+/* Total destacado en negativo: se muestra en rojo en lugar de verde */
+.total-destacado.total-negativo {
+    background-color: #FEF2F2;
+    color: #991B1B;
+}
+
+.total-destacado.total-negativo .monto {
+    color: var(--danger-color);
+}
+
 /* Formularios */
 .form-group {
     margin-bottom: 20px;
@@ -495,11 +505,17 @@ td {
 }
 
 /* Botones de la misma medida (tabla de usuarios) */
+.acciones .btn,
 .acciones-uniforme .btn {
+    box-sizing: border-box;
     min-width: 94px;
-    padding: 5px 11px;
+    height: 27px;
+    margin: 0;
+    padding: 0 11px;
     font-size: 0.8rem;
+    line-height: 1;
     text-align: center;
+    white-space: nowrap;
 }
 .nota-usuario { color: #52627A; font-size: 14px; margin: 0 0 16px; }
 
