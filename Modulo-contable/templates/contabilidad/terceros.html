@@ -215,7 +215,7 @@ document.getElementById('form-tercero').addEventListener('submit', async (evento
 
 async function desactivarTercero(id) {
     const t = tercerosActuales.find((item) => item.id_tercero === id);
-    if (!confirm(`¿Desactivar a ${t ? t.nombre : 'este tercero'}? No se borrarán sus comprobantes.`)) return;
+    if (!(await exodusConfirm(`¿Desactivar a ${t ? t.nombre : 'este tercero'}? No se borrarán sus comprobantes.`))) return;
     try {
         const respuesta = await fetch(`${API_CONT}/terceros/${id}`, { method: 'DELETE' });
         const datos = await respuesta.json();

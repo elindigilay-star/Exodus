@@ -348,7 +348,7 @@ function cerrarDetalle() {
 }
 
 async function anularComprobante(id) {
-    if (!confirm('¿Anular este comprobante? Sus movimientos dejarán de aparecer en los reportes.')) return;
+    if (!(await exodusConfirm('¿Anular este comprobante? Sus movimientos dejarán de aparecer en los reportes.'))) return;
     try {
         const respuesta = await fetch(`${API_CONT}/comprobantes/${id}/anular`, {
             method: 'POST',

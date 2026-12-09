@@ -165,7 +165,7 @@ document.getElementById('tabla-empleados').addEventListener('click', async (even
   const id = evento.target.dataset.eliminar;
   if (!id) return;
 
-  if (!confirm('¿Retirar este empleado? Quedará marcado como inactivo.')) return;
+  if (!(await exodusConfirm('¿Retirar este empleado? Quedará marcado como inactivo.'))) return;
 
   try {
     await post('empleados/eliminar', { id_empleado: id });
@@ -243,7 +243,7 @@ document.getElementById('tabla-periodos').addEventListener('click', async (event
     verPeriodo(idVer);
   }
   if (idCont) {
-    if (!confirm('¿Generar el comprobante contable de este periodo? El periodo quedará bloqueado.')) return;
+    if (!(await exodusConfirm('¿Generar el comprobante contable de este periodo? El periodo quedará bloqueado.'))) return;
     try {
       await post(`periodos/${idCont}/contabilizar`, {});
       cargarPeriodos();
@@ -327,7 +327,7 @@ async function verPeriodo(idPeriodo) {
 
 async function enviarColillas(idPeriodo, idEmpleado = null, boton = null) {
   const destino = idEmpleado ? 'la colilla de este empleado' : 'todas las colillas del periodo';
-  if (!window.confirm(`¿Enviar ${destino} por correo?`)) return;
+  if (!(await exodusConfirm(`¿Enviar ${destino} por correo?`))) return;
   if (boton) boton.disabled = true;
 
   try {
@@ -449,7 +449,7 @@ async function cargarExtras() {
 document.getElementById('tabla-extras').addEventListener('click', async (evento) => {
   const id = evento.target.dataset.anularExtra;
   if (!id) return;
-  if (!confirm('¿Anular esta novedad?')) return;
+  if (!(await exodusConfirm('¿Anular esta novedad?'))) return;
   try {
     await post('novedades-nomina/anular', { id_novedad_nomina: id });
     cargarExtras();

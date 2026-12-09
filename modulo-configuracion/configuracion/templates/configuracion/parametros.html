@@ -79,10 +79,10 @@
                 <td>{{ p['valor'] }}</td>
                 <td>{{ p['descripcion'] or '—' }}</td>
                 <td>
-                    <div class="acciones">
+                    <div class="acciones acciones-uniforme">
                         <a href="{{ url_for('configuracion.parametros_editar', id_parametro=p['id']) }}" class="btn btn-sm btn-edit">Editar</a>
                         <form method="post" action="{{ url_for('configuracion.parametros_eliminar', id_parametro=p['id']) }}"
-                              onsubmit="return confirm('¿Eliminar este parámetro?');">
+                              data-confirm="¿Eliminar este parámetro?">
                             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
                             <button type="submit" class="btn btn-sm btn-delete">Eliminar</button>
                         </form>

@@ -193,7 +193,7 @@ document.getElementById('form-editar-gasto').addEventListener('submit', async fu
 });
 
 async function anularGasto(id) {
-    if (!confirm('¿Está seguro de que desea anular este gasto? Ya no se incluirá en los reportes contables.')) return;
+    if (!(await exodusConfirm('¿Está seguro de que desea anular este gasto? Ya no se incluirá en los reportes contables.'))) return;
     try {
         const response = await fetch(`${API_BASE}/${id}`, { method: 'DELETE' });
         const result = await response.json();

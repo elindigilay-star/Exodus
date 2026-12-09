@@ -303,7 +303,7 @@ document.getElementById('tabla-productos').addEventListener('click', async (even
   if (d.eliminar) {
     const p = productos.find((x) => String(x.id_producto) === d.eliminar);
     if (!p) return;
-    if (!confirm(`¿Eliminar el producto ${p.codigo} — ${p.nombre}? Esta acción no se puede deshacer.`)) return;
+    if (!(await exodusConfirm(`¿Eliminar el producto ${p.codigo} — ${p.nombre}? Esta acción no se puede deshacer.`))) return;
 
     try {
       const resultado = await post('productos/eliminar', { id_producto: p.id_producto });

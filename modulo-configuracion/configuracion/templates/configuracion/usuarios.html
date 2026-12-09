@@ -107,11 +107,18 @@
                 <td>{{ u['rol'] }}</td>
                 <td>{{ 'Activo' if u['activo'] else 'Inactivo' }}</td>
                 <td>
-    <div class="acciones">
+    <div class="acciones acciones-uniforme">
         <a href="{{ url_for('configuracion.editar', id_usuario=u['id_usuario']) }}" class="btn btn-sm btn-edit">Editar</a>
-        {% if u['activo'] and u['id_usuario'] != session.get('usuario_id') %}
+        {% if u['id_usuario'] != session.get('usuario_id') %}
+        {% if u['activo'] %}
+        <form method="post" action="{{ url_for('configuracion.desactivar', id_usuario=u['id_usuario']) }}"
+              data-confirm="¿Desactivar este usuario? Ya no podrá iniciar sesión.">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-deactivate">Desactivar</button>
+        </form>
+        {% endif %}
         <form method="post" action="{{ url_for('configuracion.eliminar', id_usuario=u['id_usuario']) }}"
-              onsubmit="return confirm('¿Desactivar este usuario? Ya no podrá iniciar sesión.');">
+              data-confirm="¿Eliminar este usuario? Se borrará de forma permanente y no se puede deshacer.">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-sm btn-delete">Eliminar</button>
         </form>
