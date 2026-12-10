@@ -133,9 +133,11 @@ async function cargarGastos() {
                 <td class="monto" style="text-align: right;">${parseFloat(g.monto || 0).toLocaleString('es-CO', {minimumFractionDigits: 2})}</td>
                 <td>${g.usuario || '-'}</td>
                 <td><span class="badge">${g.estado_gasto || 'ACTIVO'}</span></td>
-                <td style="text-align: center;">
-                    <button class="btn btn-small btn-primary" onclick="abrirEditar(${g.id_gasto}, '${(g.descripcion||'').replace(/'/g, "\\'")}', ${g.monto}, '${g.categoria||''}', '${g.tercero||''}', '${g.nit||''}', '${g.numero_documento||''}', '${(g.fecha||'').slice(0,10)}')">Editar</button>
-                    <button class="btn btn-small btn-danger" onclick="anularGasto(${g.id_gasto})">Anular</button>
+                <td>
+                    <div class="acciones acciones-uniforme" style="justify-content: center;">
+                    <button class="btn btn-sm btn-edit" onclick="abrirEditar(${g.id_gasto}, '${(g.descripcion||'').replace(/'/g, "\\'")}', ${g.monto}, '${g.categoria||''}', '${g.tercero||''}', '${g.nit||''}', '${g.numero_documento||''}', '${(g.fecha||'').slice(0,10)}')">Editar</button>
+                    <button class="btn btn-sm btn-delete" onclick="anularGasto(${g.id_gasto})">Anular</button>
+                    </div>
                 </td>
             `;
             tbody.appendChild(tr);

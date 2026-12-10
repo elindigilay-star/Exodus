@@ -253,6 +253,25 @@ def listar_novedades(estado=None):
         conexion.close()
 
 
+def obtener_novedad(id_novedad):
+    conexion = obtener_conexion()
+    try:
+        with conexion.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT n.id_novedad, n.tipo, n.fecha_inicio, n.fecha_fin, n.motivo,
+                       n.estado, e.id_empleado, e.nombres, e.apellidos, e.email
+                FROM novedades n
+                JOIN empleados e ON e.id_empleado = n.id_empleado
+                WHERE n.id_novedad = %s
+                """,
+                (id_novedad,),
+            )
+            return cursor.fetchone()
+    finally:
+        conexion.close()
+
+
 def actualizar_estado_novedad(id_novedad, estado):
     conexion = obtener_conexion()
     try:

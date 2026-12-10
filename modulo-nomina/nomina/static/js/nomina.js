@@ -553,10 +553,11 @@ document.getElementById('tabla-novedades').addEventListener('click', async (even
   const estado = idAprobar ? 'APROBADA' : 'RECHAZADA';
 
   try {
-    await post('novedades/estado', { id_novedad, estado });
-    cargarNovedades();
+    const resultado = await post('novedades/estado', { id_novedad, estado });
+    await cargarNovedades();
+    mostrarMensaje('msg-novedad', resultado.mensaje || 'Estado actualizado correctamente.', 'ok');
   } catch (err) {
-    alert(err.message);
+    mostrarMensaje('msg-novedad', err.message, 'error');
   }
 });
 
