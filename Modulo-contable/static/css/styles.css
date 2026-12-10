@@ -41,6 +41,12 @@ body {
     padding: 24px 16px;
     display: flex;
     flex-direction: column;
+    align-self: flex-start;
+    position: sticky;      /* se queda quieto mientras se baja la página */
+    top: 0;
+    height: 100vh;         /* siempre ocupa el alto de la pantalla, sin hueco blanco */
+    overflow-y: auto;
+    scrollbar-width: thin;
 }
 
 .sidebar h2 {
@@ -287,6 +293,16 @@ td {
     font-size: 1.15rem;
 }
 
+/* Total destacado en negativo: se muestra en rojo en lugar de verde */
+.total-destacado.total-negativo {
+    background-color: #FEF2F2;
+    color: #991B1B;
+}
+
+.total-destacado.total-negativo .monto {
+    color: var(--danger-color);
+}
+
 /* Formularios */
 .form-group {
     margin-bottom: 20px;
@@ -476,6 +492,31 @@ td {
     background-color: #B42318;
     color: #fff;
 }
+
+.btn-deactivate {
+    background-color: #000000;
+    color: #ffffff;
+    border: 1px solid #000000;
+}
+.btn-deactivate:hover {
+    background-color: #333333;
+    border-color: #333333;
+    color: #ffffff;
+}
+
+/* Botones de la misma medida (tabla de usuarios) */
+.acciones .btn,
+.acciones-uniforme .btn {
+    box-sizing: border-box;
+    min-width: 94px;
+    height: 27px;
+    margin: 0;
+    padding: 0 11px;
+    font-size: 0.8rem;
+    line-height: 1;
+    text-align: center;
+    white-space: nowrap;
+}
 .nota-usuario { color: #52627A; font-size: 14px; margin: 0 0 16px; }
 
 .dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 16px 0; }
@@ -597,3 +638,98 @@ td {
         width: 100%;
     }
 }
+
+/* ------------------------------------------------------------------
+   Cuadro de confirmación (reemplaza al confirm() del navegador)
+------------------------------------------------------------------- */
+.exo-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(6, 15, 27, 0.62);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    opacity: 0;
+    transition: opacity 0.18s ease;
+}
+
+.exo-confirm-overlay.visible { opacity: 1; }
+
+.exo-confirm {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    max-width: 420px;
+    padding: 46px 32px 36px;
+    text-align: center;
+    color: #e6edf6;
+    background: linear-gradient(180deg, #0B1F33 0%, #12304D 100%);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 18px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    transform: translateY(8px) scale(0.97);
+    transition: transform 0.18s ease;
+}
+
+.exo-confirm-overlay.visible .exo-confirm { transform: none; }
+
+/* Logo de EXODUS atenuado al fondo de la tarjeta */
+.exo-confirm::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url('../img/logo.png') center / 180px no-repeat;
+    opacity: 0.2;
+    pointer-events: none;
+}
+
+.exo-confirm > * { position: relative; }
+
+.exo-confirm-title {
+    font-family: 'Poppins', sans-serif;
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.35;
+    color: #ffffff;
+}
+
+.exo-confirm-text {
+    margin-top: 10px;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: #b6c4d6;
+}
+
+.exo-confirm-actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 28px;
+}
+
+.exo-confirm-btn {
+    min-width: 120px;
+    padding: 11px 22px;
+    font: inherit;
+    font-weight: 600;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.exo-confirm-btn.aceptar { background: #ffffff; color: #0F1B2D; }
+.exo-confirm-btn.aceptar:hover { background: #e2e8f0; }
+
+.exo-confirm-btn.cancelar {
+    background: transparent;
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.35);
+}
+.exo-confirm-btn.cancelar:hover { background: rgba(255, 255, 255, 0.1); }
+
+.exo-confirm-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }

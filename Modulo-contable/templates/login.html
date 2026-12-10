@@ -40,7 +40,7 @@
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
 
       <label for="usuario">Usuario</label>
-      <input id="usuario" name="usuario" type="text" value="{{ usuario_valor }}"
+      <input id="usuario" name="usuario" type="text" value="{{ usuario_valor }}" data-tipo="usuario"
              autocomplete="username" autocapitalize="none" spellcheck="false"
              {% if not usuario_valor %}autofocus{% endif %} required>
 
@@ -112,5 +112,6 @@
   }
 })();
 </script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>
 </html>

@@ -32,19 +32,19 @@
                 <div class="form-grid">
                     <div class="field">
                         <label for="emp-nombres">Nombres</label>
-                        <input id="emp-nombres" name="nombres" type="text" required>
+                        <input id="emp-nombres" name="nombres" type="text" data-tipo="letras" required>
                     </div>
                     <div class="field">
                         <label for="emp-apellidos">Apellidos</label>
-                        <input id="emp-apellidos" name="apellidos" type="text" required>
+                        <input id="emp-apellidos" name="apellidos" type="text" data-tipo="letras" required>
                     </div>
                     <div class="field">
                         <label for="emp-documento">Documento</label>
-                        <input id="emp-documento" name="documento" type="text" required>
+                        <input id="emp-documento" name="documento" type="text" data-tipo="numeros" inputmode="numeric" required>
                     </div>
                     <div class="field">
                         <label for="emp-cargo">Cargo</label>
-                        <input id="emp-cargo" name="cargo" type="text">
+                        <input id="emp-cargo" name="cargo" type="text" data-tipo="letras">
                     </div>
                     <div class="field">
                         <label for="emp-email">Correo electrónico</label>
@@ -90,7 +90,7 @@
                     </div>
                     <div class="field">
                         <label for="emp-centro">Centro de costo</label>
-                        <input id="emp-centro" name="centro_costo" type="text" placeholder="Administración, Ventas…">
+                        <input id="emp-centro" name="centro_costo" type="text" data-tipo="alfanum" placeholder="Administración, Ventas…">
                     </div>
                     <div class="field full">
                         <label style="display:flex;gap:18px;flex-wrap:wrap;font-weight:500;">
@@ -166,7 +166,7 @@
                     </div>
                     <div class="field">
                         <label for="per-nombre">Nombre (opcional)</label>
-                        <input id="per-nombre" name="nombre" type="text" placeholder="Nómina mensual julio">
+                        <input id="per-nombre" name="nombre" type="text" data-tipo="alfanum" placeholder="Nómina mensual julio">
                     </div>
                     <div class="form-actions">
                         <button type="submit" class="primary">Liquidar nómina</button>
@@ -227,7 +227,7 @@
                     </div>
                     <div class="field full">
                         <label for="ext-descripcion">Descripción</label>
-                        <input id="ext-descripcion" name="descripcion" type="text">
+                        <input id="ext-descripcion" name="descripcion" type="text" data-tipo="alfanum">
                     </div>
                     <div class="form-actions">
                         <button type="submit" class="primary">Registrar novedad</button>
@@ -268,7 +268,7 @@
                     </div>
                     <div class="field full">
                         <label for="retro-descripcion">Descripción (opcional)</label>
-                        <input id="retro-descripcion" name="descripcion" type="text"
+                        <input id="retro-descripcion" name="descripcion" type="text" data-tipo="alfanum"
                                placeholder="Aumento de salario desde contrato">
                     </div>
                     <div class="field full">
@@ -414,7 +414,7 @@
                     </div>
                     <div class="field full">
                         <label for="nov-motivo">Motivo (opcional)</label>
-                        <input id="nov-motivo" name="motivo" type="text">
+                        <input id="nov-motivo" name="motivo" type="text" data-tipo="alfanum">
                     </div>
                     <div class="form-actions">
                         <button type="submit" class="primary">Registrar solicitud</button>

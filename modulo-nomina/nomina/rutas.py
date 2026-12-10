@@ -311,10 +311,36 @@ def api_actualizar_novedad():
     if estado not in ESTADOS_NOVEDAD:
         return jsonify({'error': 'Estado no válido.'}), 422
 
-    if modelo.actualizar_estado_novedad(id_novedad, estado) == 0:
-        return jsonify({'error': 'Solicitud no encontrada.'}), 404
+    try:
+        novedad = modelo.obtener_novedad(id_novedad)
+    except pymysql.MySQLError as error:
+        print(f"AVISO: no se pudo consultar la novedad {id_novedad}: {error}")
+        return jsonify({'error': f'No se pudo consultar la solicitud: {error}'}), 500
 
-    return jsonify({'mensaje': 'Estado actualizado correctamente.'}), 200
+    if not novedad:
+        return jsonify({'error': f'Solicitud no encontrada (id={id_novedad}).'}), 404
+
+    try:
+        if modelo.actualizar_estado_novedad(id_novedad, estado) == 0:
+            return jsonify({'error': f'Solicitud no encontrada (id={id_novedad}).'}), 404
+    except pymysql.MySQLError as error:
+        print(f"AVISO: no se pudo actualizar la novedad {id_novedad}: {error}")
+        return jsonify({'error': f'No se pudo actualizar la solicitud: {error}'}), 500
+
+    try:
+        correo = colilla_correo.enviar_estado_novedad(novedad, estado)
+    except Exception as error:  # no bloquear la aprobación por fallo de correo
+        print(f"AVISO: fallo enviando correo de novedad {id_novedad}: {error}")
+        correo = {'enviado': False, 'mensaje': f'No se pudo enviar el correo: {error}'}
+
+    mensaje = 'Estado actualizado correctamente.'
+    if correo.get('mensaje'):
+        mensaje = f"{mensaje} {correo['mensaje']}"
+
+    return jsonify({
+        'mensaje': mensaje,
+        'correo': correo,
+    }), 200
 
 
 # ---------------------------------------------------------------

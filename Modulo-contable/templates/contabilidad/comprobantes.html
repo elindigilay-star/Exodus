@@ -4,7 +4,7 @@
 {% block header_title %}Comprobantes Contables{% endblock %}
 
 {% block content %}
-<div class="card">
+<div class="card card-sin-scroll">
     <p>Registra la partida doble del día. Un comprobante solo se guarda si sus débitos y créditos son iguales. También puedes consultar y anular comprobantes.</p>
 
     <details class="panel-desplegable" open>
@@ -33,7 +33,7 @@
                 </div>
                 <div class="form-group">
                     <label for="comp-numero">Número (opcional)</label>
-                    <input type="text" id="comp-numero" name="numero" placeholder="Se genera automáticamente">
+                    <input type="text" id="comp-numero" name="numero" data-tipo="codigo" placeholder="Se genera automáticamente">
                 </div>
             </div>
             <div class="form-group">
@@ -63,14 +63,14 @@
                 </div>
             </div>
 
-            <div class="actions" style="margin-top: 16px;">
+            <div class="actions" style="margin-top: 16px; margin-bottom: 24px;">
                 <button type="submit" class="btn btn-primary">Guardar comprobante</button>
                 <span id="msg-comprobante" class="mensaje-inline"></span>
             </div>
         </form>
     </details>
 
-    <hr>
+    <hr style="margin: 24px 0;">
 
     <h3>Comprobantes registrados</h3>
     <form class="filtro-periodo" id="filtro-comprobantes">
@@ -88,6 +88,7 @@
         <a href="{{ url_for('contabilidad.ver_comprobantes_html') }}" class="btn btn-secondary">Limpiar</a>
     </form>
 
+    <div class="tabla-scroll">
     <table id="tabla-comprobantes">
         <thead>
             <tr>
@@ -106,6 +107,7 @@
             <tr><td colspan="9" style="text-align:center;">Cargando…</td></tr>
         </tbody>
     </table>
+    </div>
 </div>
 
 <datalist id="lista-cuentas-puc"></datalist>
@@ -135,6 +137,9 @@
     .modal-cabecera { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .modal-contenido table { margin-top: 12px; }
     .estado-anulado { color: #B42318; font-weight: 600; }
+    .card-sin-scroll { overflow-x: visible; }
+    .tabla-scroll { width: 100%; overflow-x: auto; }
+    #tabla-comprobantes th, #tabla-comprobantes td { padding-left: 12px; padding-right: 12px; }
 </style>
 
 <script>
@@ -292,8 +297,10 @@ async function cargarComprobantes() {
                 <td style="text-align:right;">${dinero(c.total_credito)}</td>
                 <td class="${c.estado === 'ANULADO' ? 'estado-anulado' : ''}">${esc(c.estado)}</td>
                 <td>
-                    <button class="btn btn-small btn-secondary" onclick="verDetalle(${c.id_comprobante})">Ver</button>
-                    ${c.estado !== 'ANULADO' ? `<button class="btn btn-small btn-danger" onclick="anularComprobante(${c.id_comprobante})">Anular</button>` : ''}
+                    <div class="acciones acciones-uniforme">
+                        <button type="button" class="btn btn-sm btn-edit" onclick="verDetalle(${c.id_comprobante})">Ver</button>
+                        ${c.estado !== 'ANULADO' ? `<button type="button" class="btn btn-sm btn-delete" onclick="anularComprobante(${c.id_comprobante})">Anular</button>` : ''}
+                    </div>
                 </td>
             </tr>
         `).join('');
@@ -348,7 +355,7 @@ function cerrarDetalle() {
 }
 
 async function anularComprobante(id) {
-    if (!confirm('¿Anular este comprobante? Sus movimientos dejarán de aparecer en los reportes.')) return;
+    if (!(await exodusConfirm('¿Anular este comprobante? Sus movimientos dejarán de aparecer en los reportes.'))) return;
     try {
         const respuesta = await fetch(`${API_CONT}/comprobantes/${id}/anular`, {
             method: 'POST',
@@ -359,7 +366,7 @@ async function anularComprobante(id) {
         if (!respuesta.ok) throw new Error(datos.mensaje || 'No se pudo anular.');
         cargarComprobantes();
     } catch (error) {
-        alert(error.message);
+        await exodusAlert(error.message);
     }
 }
 

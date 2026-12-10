@@ -23,7 +23,7 @@
 
         <div class="form-group">
             <label for="nombre">Nombre</label>
-            <input id="nombre" name="nombre" type="text" required
+            <input id="nombre" name="nombre" type="text" data-tipo="alfanum" required
                    value="{{ editar['nombre'] if editar else '' }}">
         </div>
 
@@ -39,7 +39,7 @@
 
         <div class="form-group">
             <label for="valor">Valor</label>
-            <input id="valor" name="valor" type="text" required
+            <input id="valor" name="valor" type="text" data-tipo="decimal" inputmode="decimal" required
                    value="{{ editar['valor'] if editar else '' }}">
         </div>
 
@@ -79,10 +79,10 @@
                 <td>{{ p['valor'] }}</td>
                 <td>{{ p['descripcion'] or '—' }}</td>
                 <td>
-                    <div class="acciones">
+                    <div class="acciones acciones-uniforme">
                         <a href="{{ url_for('configuracion.parametros_editar', id_parametro=p['id']) }}" class="btn btn-sm btn-edit">Editar</a>
                         <form method="post" action="{{ url_for('configuracion.parametros_eliminar', id_parametro=p['id']) }}"
-                              onsubmit="return confirm('¿Eliminar este parámetro?');">
+                              data-confirm="¿Eliminar este parámetro?">
                             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
                             <button type="submit" class="btn btn-sm btn-delete">Eliminar</button>
                         </form>

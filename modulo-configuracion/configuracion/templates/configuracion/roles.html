@@ -23,7 +23,7 @@
 
         <div class="form-group">
             <label for="nombre">Nombre del rol</label>
-            <input id="nombre" name="nombre" type="text" required
+            <input id="nombre" name="nombre" type="text" data-tipo="alfanum" required
                    value="{{ editar['nombre'] if editar else '' }}">
         </div>
 
@@ -74,10 +74,10 @@
                 <td>{{ r['descripcion'] or '—' }}</td>
                 <td>{{ r['permisos']|length }}</td>
                 <td>
-                    <div class="acciones">
+                    <div class="acciones acciones-uniforme">
                         <a href="{{ url_for('configuracion.roles_editar', id_rol=r['id']) }}" class="btn btn-sm btn-edit">Editar</a>
                         <form method="post" action="{{ url_for('configuracion.roles_eliminar', id_rol=r['id']) }}"
-                              onsubmit="return confirm('¿Eliminar este rol?');">
+                              data-confirm="¿Eliminar este rol?">
                             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
                             <button type="submit" class="btn btn-sm btn-delete">Eliminar</button>
                         </form>

@@ -26,11 +26,11 @@
                 </div>
                 <div class="form-group">
                     <label for="ter-numero">Número de documento</label>
-                    <input type="text" id="ter-numero" maxlength="30" required placeholder="Ej.: 900123456">
+                    <input type="text" id="ter-numero" maxlength="30" required data-tipo="documento" inputmode="numeric" placeholder="Ej.: 900123456">
                 </div>
                 <div class="form-group">
                     <label for="ter-nombre">Nombre o razón social</label>
-                    <input type="text" id="ter-nombre" maxlength="180" required placeholder="Ej.: Distribuidora del Carmen S.A.S.">
+                    <input type="text" id="ter-nombre" maxlength="180" required data-tipo="alfanum" placeholder="Ej.: Distribuidora del Carmen S.A.S.">
                 </div>
             </div>
             <div class="form-row">
@@ -40,7 +40,7 @@
                 </div>
                 <div class="form-group">
                     <label for="ter-ciudad">Ciudad</label>
-                    <input type="text" id="ter-ciudad" maxlength="80">
+                    <input type="text" id="ter-ciudad" maxlength="80" data-tipo="letras">
                 </div>
                 <div class="form-group">
                     <label for="ter-email">Correo electrónico</label>
@@ -48,10 +48,10 @@
                 </div>
                 <div class="form-group">
                     <label for="ter-telefono">Teléfono</label>
-                    <input type="text" id="ter-telefono" maxlength="30">
+                    <input type="text" id="ter-telefono" maxlength="30" data-tipo="telefono" inputmode="tel">
                 </div>
             </div>
-            <div class="form-row" style="align-items:center; gap:12px;">
+            <div class="form-row" style="align-items:center; gap:12px; margin-top:16px; margin-bottom:24px;">
                 <button type="submit" class="btn btn-primary" id="btn-guardar-tercero">Guardar tercero</button>
                 <button type="button" class="btn btn-secondary" onclick="limpiarFormulario()">Nuevo</button>
                 <span id="msg-tercero" class="mensaje-inline"></span>
@@ -59,7 +59,7 @@
         </form>
     </details>
 
-    <hr>
+    <hr style="margin: 24px 0;">
 
     <h3>Terceros registrados</h3>
     <form class="filtro-periodo" id="filtro-terceros">
@@ -215,14 +215,14 @@ document.getElementById('form-tercero').addEventListener('submit', async (evento
 
 async function desactivarTercero(id) {
     const t = tercerosActuales.find((item) => item.id_tercero === id);
-    if (!confirm(`¿Desactivar a ${t ? t.nombre : 'este tercero'}? No se borrarán sus comprobantes.`)) return;
+    if (!(await exodusConfirm(`¿Desactivar a ${t ? t.nombre : 'este tercero'}? No se borrarán sus comprobantes.`))) return;
     try {
         const respuesta = await fetch(`${API_CONT}/terceros/${id}`, { method: 'DELETE' });
         const datos = await respuesta.json();
         if (!respuesta.ok) throw new Error(datos.mensaje || 'No se pudo desactivar.');
         cargarTerceros();
     } catch (error) {
-        alert(error.message);
+        await exodusAlert(error.message);
     }
 }
 
@@ -249,7 +249,7 @@ async function reactivarTercero(id) {
         if (!respuesta.ok) throw new Error(resultado.mensaje || 'No se pudo reactivar.');
         cargarTerceros();
     } catch (error) {
-        alert(error.message);
+        await exodusAlert(error.message);
     }
 }
 

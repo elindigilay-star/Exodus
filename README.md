@@ -64,7 +64,7 @@ Al arrancar, `Modulo-contable/database/init_db.py`:
    (es idempotente: **no borra datos**);
 3. agrega columnas nuevas a bases creadas con versiones anteriores;
 4. crea usuarios de demostración solo si la tabla `usuarios` está vacía y
-   `EXODUS_DEMO` no es `0`.
+   `EXODUS_DEMO=1` (por defecto está desactivado).
 
 También puedes importar el `.sql` manualmente desde phpMyAdmin o HeidiSQL.
 
@@ -92,22 +92,32 @@ python run.py
 | `EXODUS_DEBUG`      | `0`                | `1` activa el depurador (solo desarrollo)|
 | `EXODUS_HOST`       | `127.0.0.1`        | Host de la aplicación                    |
 | `EXODUS_PORT`       | `5000`             | Puerto de la aplicación                  |
-| `EXODUS_DEMO`       | `1`                | `0` evita crear usuarios de demostración |
+| `EXODUS_DEMO`       | `0`                | `1` crea usuarios de demostración (solo si la tabla está vacía) |
 
 > **Recomendado para producción:** crea un usuario MySQL propio (no `root`),
 > define `EXODUS_DEMO=0`, usa una contraseña fuerte y deja `EXODUS_DEBUG` sin
 > activar.
 
-### Envío de colillas de nómina por correo
+### Envío de colillas/notificaciones por correo (Gmail)
 
-Configura el servidor SMTP antes de iniciar la aplicación. En Windows:
+El envío de colillas y notificaciones de ausencias/vacaciones/permisos usa la
+configuración SMTP del archivo `.env` (local, **no se sube a Git**).
+
+1. Copia `.env.example` como `.env`.
+2. En Windows, ejecuta **`configurar_gmail.bat`** e ingresa:
+   - el correo Gmail de la empresa,
+   - la **contraseña de aplicación** de Gmail (16 caracteres).  
+     No uses la contraseña normal de la cuenta.
+3. Inicia la aplicación.
+
+También puedes configurar SMTP manualmente con variables de entorno:
 
 ```bat
-set EXODUS_SMTP_HOST=smtp.office365.com
+set EXODUS_SMTP_HOST=smtp.gmail.com
 set EXODUS_SMTP_PORT=587
-set EXODUS_SMTP_USER=nomina@empresa.com
-set EXODUS_SMTP_PASSWORD=mi_clave
-set EXODUS_SMTP_FROM=nomina@empresa.com
+set EXODUS_SMTP_USER=correo@empresa.com
+set EXODUS_SMTP_PASSWORD=CONTRASENA_DE_APLICACION
+set EXODUS_SMTP_FROM=correo@empresa.com
 set EXODUS_SMTP_SECURITY=starttls
 python run.py
 ```
@@ -149,19 +159,31 @@ python run.py --host 0.0.0.0 --port 5000
 python run.py --debug
 ```
 
-### Crear un administrador sin usuarios de demostración
+### Crear el primer administrador (recomendado)
+
+Si la base está vacía, crea el primer usuario administrador:
 
 ```bat
-set EXODUS_DEMO=0
-python run.py --crear-admin admin "MiClaveSegura" --nombre "Administrador Principal"
+python run.py --crear-admin admin "MiClaveSegura" --nombre "Administrador Principal" --email "admin@empresa.com"
 ```
+
+Luego inicia sesión con ese usuario y crea los demás desde **Configuración > Usuarios**.
 
 ---
 
-## 5. Usuarios de demostración
+## 5. Usuarios de demostración (opcional)
 
-Solo se crean en una base vacía. **Cámbialos o bórralos antes de una entrega
-real.**
+Por defecto **no** se crean usuarios de demostración (`EXODUS_DEMO=0`).
+Para un entorno real, crea el administrador con `--crear-admin` (sección 4).
+
+Si necesitas datos de prueba en una base vacía, inicia con:
+
+```bat
+set EXODUS_DEMO=1
+python run.py
+```
+
+Usuarios demo (solo para pruebas, **no usar en producción**):
 
 | Usuario    | Contraseña    | Rol             |
 |------------|---------------|-----------------|
@@ -212,6 +234,8 @@ application/json`.
 EXODUS/
 ├── run.py                     ← ÚNICO punto de entrada
 ├── iniciar.bat                ← instalación + arranque en Windows
+├── configurar_gmail.bat       ← configura Gmail (.env) y arranca
+├── .env.example               ← plantilla de configuración local
 ├── requirements.txt
 ├── README.md
 ├── docs/

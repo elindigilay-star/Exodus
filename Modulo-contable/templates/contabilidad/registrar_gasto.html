@@ -21,22 +21,22 @@
         <div class="form-row">
             <div class="form-group">
                 <label for="categoria">Categoría</label>
-                <input type="text" id="categoria" name="categoria" placeholder="Ej: Servicios públicos, Arriendo, Papelería">
+                <input type="text" id="categoria" name="categoria" data-tipo="letras" placeholder="Ej: Servicios públicos, Arriendo, Papelería">
             </div>
             <div class="form-group">
                 <label for="tercero">Tercero / Proveedor</label>
-                <input type="text" id="tercero" name="tercero" placeholder="Ej: Proveedor XYZ">
+                <input type="text" id="tercero" name="tercero" data-tipo="alfanum" placeholder="Ej: Proveedor XYZ">
             </div>
         </div>
 
         <div class="form-row">
             <div class="form-group">
                 <label for="nit">NIT / Documento</label>
-                <input type="text" id="nit" name="nit" placeholder="Ej: 900123456-1">
+                <input type="text" id="nit" name="nit" data-tipo="documento" inputmode="numeric" placeholder="Ej: 900123456-1">
             </div>
             <div class="form-group">
                 <label for="numero_documento">Número Documento (factura/recibo)</label>
-                <input type="text" id="numero_documento" name="numero_documento" placeholder="Ej: FAC-00123">
+                <input type="text" id="numero_documento" name="numero_documento" data-tipo="codigo" placeholder="Ej: FAC-00123">
             </div>
         </div>
 

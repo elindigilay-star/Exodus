@@ -2,31 +2,31 @@
 setlocal
 cd /d "%~dp0"
 
+REM ============================================================================
+REM  EXODUS Contable - iniciar con Gmail para envio de colillas
+REM  La contraseña de aplicacion NO se guarda en este archivo.
+REM ============================================================================
+
+set "EXODUS_SMTP_HOST=smtp.gmail.com"
+set "EXODUS_SMTP_PORT=587"
+set "EXODUS_SMTP_SECURITY=starttls"
+set "EXODUS_SMTP_TIMEOUT=15"
+
+set "EXODUS_SMTP_USER=drfffgtt@gmail.com"
+set /p "EXODUS_SMTP_USER=Correo Gmail [%EXODUS_SMTP_USER%]: "
+set "EXODUS_SMTP_FROM=%EXODUS_SMTP_USER%"
+
+set "EXODUS_SMTP_PASSWORD="
+set /p "EXODUS_SMTP_PASSWORD=Contrasena de aplicacion (16 caracteres, sin espacios): "
+
 if not exist ".venv\Scripts\python.exe" (
     echo ERROR: no se encontro .venv\Scripts\python.exe
     pause
     exit /b 1
 )
 
-".venv\Scripts\python.exe" guardar_correo.py
-if errorlevel 1 (
-    pause
-    exit /b 1
-)
-
-powershell.exe -NoProfile -Command "if (Test-NetConnection 127.0.0.1 -Port 5000 -InformationLevel Quiet -WarningAction SilentlyContinue) { exit 1 } else { exit 0 }"
-if errorlevel 1 (
-    echo.
-    echo Ya hay una aplicacion abierta en http://127.0.0.1:5000
-    echo La contrasena ya quedo guardada.
-    echo Cierra esa ventana con Ctrl+C y vuelve a abrir la app normalmente.
-    echo.
-    pause
-    exit /b 1
-)
-
 echo.
-echo Iniciando EXODUS Contable...
+echo Iniciando EXODUS Contable con Gmail configurado...
 echo.
 ".venv\Scripts\python.exe" run.py
 

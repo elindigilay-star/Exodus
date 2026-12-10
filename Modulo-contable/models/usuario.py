@@ -156,13 +156,32 @@ def actualizar_usuario(id_usuario, nombre, rol, activo, clave=None):
         conexion.close()
 
 
-def eliminar_usuario(id_usuario):
-    """Borrado lógico: el usuario queda inactivo y no puede iniciar sesión."""
+def desactivar_usuario(id_usuario):
+    """Desactiva al usuario: sigue en la lista pero ya no puede iniciar sesión."""
     conexion = obtener_conexion()
     try:
         with conexion.cursor() as cursor:
             cursor.execute(
                 "UPDATE usuarios SET activo = 0 WHERE id_usuario = %s",
+                (id_usuario,),
+            )
+            conexion.commit()
+            return cursor.rowcount
+    finally:
+        conexion.close()
+
+
+def eliminar_usuario(id_usuario):
+    """Borra al usuario de la base de datos (no se puede deshacer).
+
+    Lanza pymysql.err.IntegrityError si otros registros dependen de él
+    (por ejemplo, gastos que registró).
+    """
+    conexion = obtener_conexion()
+    try:
+        with conexion.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM usuarios WHERE id_usuario = %s",
                 (id_usuario,),
             )
             conexion.commit()

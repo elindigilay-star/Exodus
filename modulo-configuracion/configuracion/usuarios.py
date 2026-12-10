@@ -141,6 +141,31 @@ def editar(id_usuario):
     return _render(v, datos_edicion=fila)
 
 
+def _es_ultimo_admin_activo(fila, id_usuario):
+    return ((fila['rol'] or '').strip().lower() == 'administrador' and fila['activo']
+            and modelo.contar_admins_activos(excluir_id=id_usuario) == 0)
+
+
+@configuracion_bp.route('/configuracion/usuarios/<int:id_usuario>/desactivar', methods=['POST'])
+@requerir_roles('Administrador')
+def desactivar(id_usuario):
+    fila = modelo.obtener_usuario_completo(id_usuario)
+    if fila is None:
+        abort(404)
+
+    if id_usuario == session.get('usuario_id'):
+        flash('No puedes desactivar tu propio usuario.', 'error')
+    elif not fila['activo']:
+        flash('Ese usuario ya está desactivado.', 'error')
+    elif _es_ultimo_admin_activo(fila, id_usuario):
+        flash('Debe quedar al menos un administrador activo.', 'error')
+    else:
+        modelo.desactivar_usuario(id_usuario)
+        flash('Usuario desactivado. Ya no puede iniciar sesión.', 'ok')
+
+    return redirect(url_for('configuracion.usuarios'))
+
+
 @configuracion_bp.route('/configuracion/usuarios/<int:id_usuario>/eliminar', methods=['POST'])
 @requerir_roles('Administrador')
 def eliminar(id_usuario):
@@ -150,11 +175,19 @@ def eliminar(id_usuario):
 
     if id_usuario == session.get('usuario_id'):
         flash('No puedes eliminar tu propio usuario.', 'error')
-    elif ((fila['rol'] or '').strip().lower() == 'administrador' and fila['activo']
-          and modelo.contar_admins_activos(excluir_id=id_usuario) == 0):
+    elif _es_ultimo_admin_activo(fila, id_usuario):
         flash('Debe quedar al menos un administrador activo.', 'error')
     else:
-        modelo.eliminar_usuario(id_usuario)
-        flash('Usuario desactivado. Ya no puede iniciar sesión.', 'ok')
+        try:
+            modelo.eliminar_usuario(id_usuario)
+        except pymysql.err.IntegrityError:
+            flash(
+                'No se puede eliminar este usuario porque tiene registros asociados '
+                '(por ejemplo, gastos que registró). Desactívalo para que ya no pueda '
+                'iniciar sesión.',
+                'error',
+            )
+        else:
+            flash('Usuario eliminado.', 'ok')
 
     return redirect(url_for('configuracion.usuarios'))

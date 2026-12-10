@@ -282,6 +282,91 @@ def _enviar_uno(periodo, detalle):
     return destinatario
 
 
+
+def _asunto_novedad(novedad, estado):
+    tipo = str(novedad.get("tipo") or "Solicitud").replace("_", " ").lower().capitalize()
+    accion = "aprobada" if estado == "APROBADA" else "rechazada"
+    nombre = f"{novedad.get('nombres') or ''} {novedad.get('apellidos') or ''}".strip()
+    return f"{tipo} {accion} - {nombre}".strip()
+
+
+def _cuerpo_novedad_html(novedad, estado):
+    nombre = f"{novedad.get('nombres') or ''} {novedad.get('apellidos') or ''}".strip() or "Empleado"
+    tipo = str(novedad.get("tipo") or "").replace("_", " ").title()
+    accion = "APROBADA" if estado == "APROBADA" else "RECHAZADA"
+    color = "#1E7B4F" if estado == "APROBADA" else "#B42318"
+    motivo = str(novedad.get("motivo") or "").strip()
+    motivo_html = f"<p><strong>Motivo:</strong> {motivo}</p>" if motivo else ""
+    return (
+        "<!doctype html><html lang='es'>"
+        "<body style=\"margin:0;padding:24px;background:#F4F6F9;font-family:Arial,sans-serif;color:#0F1B2D;\">"
+        "<div style=\"max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #D9E0E8;border-radius:10px;padding:24px;\">"
+        "<h2 style=\"margin:0 0 8px 0;color:#0F1B2D;\">Respuesta a tu solicitud</h2>"
+        f"<p style=\"margin:0 0 16px 0;color:#52627A;\">Hola {nombre}, tu solicitud fue revisada.</p>"
+        "<table style=\"width:100%;border-collapse:collapse;font-size:14px;\">"
+        f"<tr><td style=\"padding:8px 0;color:#52627A;\">Tipo</td><td style=\"padding:8px 0;\"><strong>{tipo}</strong></td></tr>"
+        f"<tr><td style=\"padding:8px 0;color:#52627A;\">Desde</td><td style=\"padding:8px 0;\"><strong>{novedad.get('fecha_inicio')}</strong></td></tr>"
+        f"<tr><td style=\"padding:8px 0;color:#52627A;\">Hasta</td><td style=\"padding:8px 0;\"><strong>{novedad.get('fecha_fin')}</strong></td></tr>"
+        f"<tr><td style=\"padding:8px 0;color:#52627A;\">Estado</td><td style=\"padding:8px 0;\"><strong style=\"color:{color};\">{accion}</strong></td></tr>"
+        "</table>"
+        f"{motivo_html}"
+        "<p style=\"margin:18px 0 0 0;color:#52627A;font-size:12px;\">EXODUS Contable - notificación automática.</p>"
+        "</div></body></html>"
+    )
+
+
+def _cuerpo_novedad_texto(novedad, estado):
+    nombre = f"{novedad.get('nombres') or ''} {novedad.get('apellidos') or ''}".strip() or "Empleado"
+    tipo = str(novedad.get("tipo") or "").replace("_", " ").title()
+    accion = "APROBADA" if estado == "APROBADA" else "RECHAZADA"
+    motivo = str(novedad.get("motivo") or "").strip()
+    lineas = [
+        f"Hola {nombre}, tu solicitud fue revisada.",
+        f"Tipo: {tipo}",
+        f"Desde: {novedad.get('fecha_inicio')}",
+        f"Hasta: {novedad.get('fecha_fin')}",
+        f"Estado: {accion}",
+    ]
+    if motivo:
+        lineas.append(f"Motivo: {motivo}")
+    lineas.append("")
+    lineas.append("EXODUS Contable - notificación automática.")
+    return "\n".join(lineas)
+
+
+def enviar_estado_novedad(novedad, estado):
+    """Envía correo al empleado informando aprobación/rechazo de su solicitud."""
+    if estado not in {"APROBADA", "RECHAZADA"}:
+        return {"enviado": False, "mensaje": "Estado no notificado por correo."}
+
+    correo = str(novedad.get("email") or "").strip()
+    if not correo:
+        return {"enviado": False, "mensaje": "El empleado no tiene correo registrado."}
+    if not CORREO_VALIDO.match(correo):
+        return {"enviado": False, "mensaje": f"El correo del empleado no es válido: {correo}"}
+
+    try:
+        _validar_config()
+    except ValueError as error:
+        return {"enviado": False, "mensaje": str(error)}
+
+    cfg = smtp_config()
+    nombre = f"{novedad.get('nombres') or ''} {novedad.get('apellidos') or ''}".strip() or "Empleado"
+    mensaje = EmailMessage()
+    mensaje["Subject"] = _asunto_novedad(novedad, estado)
+    mensaje["From"] = formataddr((cfg.get("from_name") or "EXODUS Contable", cfg["from"]))
+    mensaje["To"] = formataddr((nombre, correo))
+    mensaje.set_content(_cuerpo_novedad_texto(novedad, estado))
+    mensaje.add_alternative(_cuerpo_novedad_html(novedad, estado), subtype="html")
+
+    try:
+        with _conectar_smtp() as cliente:
+            cliente.send_message(mensaje)
+    except Exception as error:  # noqa: BLE001 - se reporta el motivo al usuario
+        return {"enviado": False, "mensaje": f"No se pudo enviar el correo: {_motivo_error(error)}"}
+
+    return {"enviado": True, "mensaje": f"Correo enviado a {correo}.", "correo": correo}
+
 def enviar_colillas_periodo(id_periodo, id_empleado=None):
     """Envía la colilla de un empleado o de todo el periodo.
 
