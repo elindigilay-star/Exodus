@@ -23,7 +23,7 @@
 
         <div class="form-group">
             <label for="nombre">Nombre</label>
-            <input id="nombre" name="nombre" type="text" required
+            <input id="nombre" name="nombre" type="text" data-tipo="alfanum" required
                    value="{{ editar['nombre'] if editar else '' }}">
         </div>
 
@@ -39,7 +39,7 @@
 
         <div class="form-group">
             <label for="valor">Valor</label>
-            <input id="valor" name="valor" type="text" required
+            <input id="valor" name="valor" type="text" data-tipo="decimal" inputmode="decimal" required
                    value="{{ editar['valor'] if editar else '' }}">
         </div>
 

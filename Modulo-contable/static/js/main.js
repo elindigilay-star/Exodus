@@ -133,3 +133,77 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }, true);
 })();
+
+/* ------------------------------------------------------------------
+   Validación/restricción de campos por tipo de dato.
+   Se activa con data-tipo en inputs/textarea:
+     letras    -> letras, espacios, acentos, ñ
+     numeros   -> solo dígitos
+     decimal   -> dígitos y separador decimal (. o ,)
+     documento -> dígitos y guion (NIT/documentos)
+     telefono  -> dígitos, espacios, +, -
+     alfanum   -> letras, números, espacios y acentos
+     usuario   -> letras, números, punto, guion y guion bajo
+------------------------------------------------------------------- */
+(function () {
+  function filtrar(valor, tipo) {
+    switch (tipo) {
+      case 'letras':
+        return valor.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s]/g, '');
+      case 'numeros':
+        return valor.replace(/[^0-9]/g, '');
+      case 'decimal': {
+        var limpio = valor.replace(/[^0-9.,]/g, '');
+        var partes = limpio.split(/[.,]/);
+        if (partes.length <= 1) return limpio;
+        return partes[0] + '.' + partes.slice(1).join('');
+      }
+      case 'documento':
+        return valor.replace(/[^0-9\-]/g, '');
+      case 'telefono':
+        return valor.replace(/[^0-9+\-\s]/g, '');
+      case 'alfanum':
+        return valor.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9\s]/g, '');
+      case 'usuario':
+        return valor.replace(/[^A-Za-z0-9._\-]/g, '');
+      case 'codigo':
+        return valor.replace(/[^A-Za-z0-9._\-\/]/g, '');
+      default:
+        return valor;
+    }
+  }
+
+  function aplicar(input) {
+    var tipo = input.dataset.tipo;
+    if (!tipo) return;
+    var nuevo = filtrar(input.value, tipo);
+    if (nuevo !== input.value) {
+      var pos = input.selectionStart;
+      var delta = input.value.length - nuevo.length;
+      input.value = nuevo;
+      if (pos !== null) {
+        var nuevaPos = Math.max(0, pos - delta);
+        input.setSelectionRange(nuevaPos, nuevaPos);
+      }
+    }
+  }
+
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (el && el.dataset && el.dataset.tipo) aplicar(el);
+  }, true);
+
+  document.addEventListener('paste', function (e) {
+    var el = e.target;
+    if (!el || !el.dataset || !el.dataset.tipo) return;
+    e.preventDefault();
+    var texto = (e.clipboardData || window.clipboardData).getData('text') || '';
+    var limpio = filtrar(texto, el.dataset.tipo);
+    var inicio = el.selectionStart || 0;
+    var fin = el.selectionEnd || 0;
+    el.value = el.value.slice(0, inicio) + limpio + el.value.slice(fin);
+    var pos = inicio + limpio.length;
+    el.setSelectionRange(pos, pos);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, true);
+})();

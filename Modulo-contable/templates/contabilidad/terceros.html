@@ -26,11 +26,11 @@
                 </div>
                 <div class="form-group">
                     <label for="ter-numero">Número de documento</label>
-                    <input type="text" id="ter-numero" maxlength="30" required placeholder="Ej.: 900123456">
+                    <input type="text" id="ter-numero" maxlength="30" required data-tipo="documento" inputmode="numeric" placeholder="Ej.: 900123456">
                 </div>
                 <div class="form-group">
                     <label for="ter-nombre">Nombre o razón social</label>
-                    <input type="text" id="ter-nombre" maxlength="180" required placeholder="Ej.: Distribuidora del Carmen S.A.S.">
+                    <input type="text" id="ter-nombre" maxlength="180" required data-tipo="alfanum" placeholder="Ej.: Distribuidora del Carmen S.A.S.">
                 </div>
             </div>
             <div class="form-row">
@@ -40,7 +40,7 @@
                 </div>
                 <div class="form-group">
                     <label for="ter-ciudad">Ciudad</label>
-                    <input type="text" id="ter-ciudad" maxlength="80">
+                    <input type="text" id="ter-ciudad" maxlength="80" data-tipo="letras">
                 </div>
                 <div class="form-group">
                     <label for="ter-email">Correo electrónico</label>
@@ -48,7 +48,7 @@
                 </div>
                 <div class="form-group">
                     <label for="ter-telefono">Teléfono</label>
-                    <input type="text" id="ter-telefono" maxlength="30">
+                    <input type="text" id="ter-telefono" maxlength="30" data-tipo="telefono" inputmode="tel">
                 </div>
             </div>
             <div class="form-row" style="align-items:center; gap:12px; margin-top:16px; margin-bottom:24px;">

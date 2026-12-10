@@ -23,11 +23,11 @@
         <form id="form-cuenta" class="form-row" style="margin-top: 12px;">
             <div class="form-group">
                 <label for="cuenta-codigo">Código</label>
-                <input type="text" id="cuenta-codigo" required placeholder="Ej.: 11050501">
+                <input type="text" id="cuenta-codigo" required data-tipo="numeros" inputmode="numeric" placeholder="Ej.: 11050501">
             </div>
             <div class="form-group">
                 <label for="cuenta-nombre">Nombre</label>
-                <input type="text" id="cuenta-nombre" required>
+                <input type="text" id="cuenta-nombre" required data-tipo="alfanum">
             </div>
             <div class="form-group">
                 <label for="cuenta-naturaleza">Naturaleza</label>
@@ -38,7 +38,7 @@
             </div>
             <div class="form-group">
                 <label for="cuenta-grupo">Grupo (opcional)</label>
-                <input type="text" id="cuenta-grupo" placeholder="Ej.: Activo - Disponible">
+                <input type="text" id="cuenta-grupo" data-tipo="alfanum" placeholder="Ej.: Activo - Disponible">
             </div>
             <div class="form-group" style="align-self: end;">
                 <button type="submit" class="btn btn-primary">Agregar</button>
