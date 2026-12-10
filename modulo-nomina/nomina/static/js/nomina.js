@@ -171,7 +171,7 @@ document.getElementById('tabla-empleados').addEventListener('click', async (even
     await post('empleados/eliminar', { id_empleado: id });
     cargarEmpleados();
   } catch (err) {
-    alert(err.message);
+    await exodusAlert(err.message);
   }
 });
 
@@ -248,7 +248,7 @@ document.getElementById('tabla-periodos').addEventListener('click', async (event
       await post(`periodos/${idCont}/contabilizar`, {});
       cargarPeriodos();
     } catch (err) {
-      alert(err.message);
+      await exodusAlert(err.message);
     }
   }
 });
@@ -454,7 +454,7 @@ document.getElementById('tabla-extras').addEventListener('click', async (evento)
     await post('novedades-nomina/anular', { id_novedad_nomina: id });
     cargarExtras();
   } catch (err) {
-    alert(err.message);
+    await exodusAlert(err.message);
   }
 });
 

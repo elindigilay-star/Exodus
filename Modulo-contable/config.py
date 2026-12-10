@@ -118,7 +118,7 @@ DB_CONFIG = {
 DEBUG = _booleano("EXODUS_DEBUG", False)
 HOST = os.environ.get("EXODUS_HOST", "127.0.0.1")
 PORT = int(os.environ.get("EXODUS_PORT", "5000"))
-DEMO = _booleano("EXODUS_DEMO", True)
+DEMO = _booleano("EXODUS_DEMO", False)
 
 # Correo saliente para colillas de nómina. Si no hay HOST, el módulo avisa
 # al usuario en lugar de intentar enviar. smtp_config() relee el .env para

@@ -366,7 +366,7 @@ async function anularComprobante(id) {
         if (!respuesta.ok) throw new Error(datos.mensaje || 'No se pudo anular.');
         cargarComprobantes();
     } catch (error) {
-        alert(error.message);
+        await exodusAlert(error.message);
     }
 }
 

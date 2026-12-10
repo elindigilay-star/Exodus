@@ -70,13 +70,14 @@ document.addEventListener('DOMContentLoaded', function () {
       btnAceptar.className = 'exo-confirm-btn aceptar';
       btnAceptar.textContent = opciones.aceptar || 'Aceptar';
 
+      var soloAceptar = !!opciones.soloAceptar;
       var btnCancelar = document.createElement('button');
       btnCancelar.type = 'button';
       btnCancelar.className = 'exo-confirm-btn cancelar';
       btnCancelar.textContent = opciones.cancelar || 'Cancelar';
 
       acciones.appendChild(btnAceptar);
-      acciones.appendChild(btnCancelar);
+      if (!soloAceptar) acciones.appendChild(btnCancelar);
       caja.appendChild(acciones);
       overlay.appendChild(caja);
 
@@ -94,8 +95,13 @@ document.addEventListener('DOMContentLoaded', function () {
           e.preventDefault();
           cerrar(false);
         } else if (e.key === 'Tab') {
-          e.preventDefault();
-          (document.activeElement === btnAceptar ? btnCancelar : btnAceptar).focus();
+          if (soloAceptar) {
+            e.preventDefault();
+            btnAceptar.focus();
+          } else {
+            e.preventDefault();
+            (document.activeElement === btnAceptar ? btnCancelar : btnAceptar).focus();
+          }
         }
       }
 
@@ -132,6 +138,23 @@ document.addEventListener('DOMContentLoaded', function () {
       delete form.dataset.confirmado;
     });
   }, true);
+
+  // Aviso tipo EXODUS (reemplaza alert del navegador)
+  window.exodusAlert = function (mensaje, opciones) {
+    opciones = opciones || {};
+    var texto = String(mensaje || 'Ocurrió un error.');
+    return window.exodusConfirm(texto, {
+      aceptar: opciones.aceptar || 'Aceptar',
+      soloAceptar: true
+    }).then(function () { return undefined; });
+  };
+
+  // Captura errores no controlados para evitar alertas nativas fuera de lugar.
+  window.addEventListener('error', function (e) {
+    if (e && e.message) {
+      console.error('Error JS:', e.message, e.error || '');
+    }
+  });
 })();
 
 /* ------------------------------------------------------------------
@@ -206,4 +229,21 @@ document.addEventListener('DOMContentLoaded', function () {
     el.setSelectionRange(pos, pos);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }, true);
+
+  // Aviso tipo EXODUS (reemplaza alert del navegador)
+  window.exodusAlert = function (mensaje, opciones) {
+    opciones = opciones || {};
+    var texto = String(mensaje || 'Ocurrió un error.');
+    return window.exodusConfirm(texto, {
+      aceptar: opciones.aceptar || 'Aceptar',
+      cancelar: opciones.cancelar || 'Cerrar'
+    }).then(function () { return undefined; });
+  };
+
+  // Captura errores no controlados para evitar alertas nativas fuera de lugar.
+  window.addEventListener('error', function (e) {
+    if (e && e.message) {
+      console.error('Error JS:', e.message, e.error || '');
+    }
+  });
 })();

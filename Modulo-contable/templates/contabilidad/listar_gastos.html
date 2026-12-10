@@ -202,10 +202,10 @@ async function anularGasto(id) {
         if (response.ok) {
             cargarGastos();
         } else {
-            alert(result.mensaje || 'No se pudo anular el gasto.');
+            await exodusAlert(result.mensaje || 'No se pudo anular el gasto.');
         }
     } catch (error) {
-        alert('Error de conexión al anular el gasto.');
+        await exodusAlert('Error de conexión al anular el gasto.');
     }
 }
 

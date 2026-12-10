@@ -222,7 +222,7 @@ async function desactivarTercero(id) {
         if (!respuesta.ok) throw new Error(datos.mensaje || 'No se pudo desactivar.');
         cargarTerceros();
     } catch (error) {
-        alert(error.message);
+        await exodusAlert(error.message);
     }
 }
 
@@ -249,7 +249,7 @@ async function reactivarTercero(id) {
         if (!respuesta.ok) throw new Error(resultado.mensaje || 'No se pudo reactivar.');
         cargarTerceros();
     } catch (error) {
-        alert(error.message);
+        await exodusAlert(error.message);
     }
 }
 
