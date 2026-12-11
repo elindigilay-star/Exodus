@@ -50,11 +50,11 @@
                 <div class="form-grid">
                     <div class="field">
                         <label for="prod-codigo">Código</label>
-                        <input id="prod-codigo" name="codigo" type="text" maxlength="40" required>
+                        <input id="prod-codigo" name="codigo" type="text" maxlength="40" data-tipo="codigo" required>
                     </div>
                     <div class="field">
                         <label for="prod-nombre">Nombre</label>
-                        <input id="prod-nombre" name="nombre" type="text" maxlength="150" required>
+                        <input id="prod-nombre" name="nombre" type="text" maxlength="150" data-tipo="alfanum" required>
                     </div>
                     <div class="field">
                         <label for="prod-etiqueta">Clasificación (etiqueta)</label>
@@ -65,7 +65,7 @@
                     </div>
                     <div class="field">
                         <label for="prod-unidad">Unidad de medida</label>
-                        <input id="prod-unidad" name="unidad" type="text" maxlength="20" value="und">
+                        <input id="prod-unidad" name="unidad" type="text" maxlength="20" data-tipo="letras" value="und">
                     </div>
                     <div class="field">
                         <label for="prod-precio">Precio de venta</label>
@@ -174,7 +174,7 @@
                     </div>
                     <div class="field full">
                         <label for="mov-motivo" id="lbl-motivo">Motivo (opcional)</label>
-                        <input id="mov-motivo" name="motivo" type="text" maxlength="255">
+                        <input id="mov-motivo" name="motivo" type="text" maxlength="255" data-tipo="alfanum">
                     </div>
                     <div class="form-actions">
                         <button type="submit" class="primary">Registrar movimiento</button>
